@@ -33,6 +33,12 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertFalse((ROOT / "protocol" / "release-gates.json").exists())
         self.assertNotIn("RELEASE_GATES_SHA256", self.text("scripts/mythify_protocol.py"))
 
+    def test_architecture_lists_current_runtime_modules(self):
+        layout = self.text("docs/architecture.md").split("## Runtime layout", 1)[1].split("\n## ", 1)[0]
+        documented = set(re.findall(r"`(mythify_\w+\.py)`", layout))
+        runtime = {path.name for path in (ROOT / "scripts").glob("mythify_*.py")}
+        self.assertEqual(documented, runtime)
+
     def test_release_docs_name_current_assets(self):
         release = self.text("docs/maintainers/RELEASE-CHECKLIST.md")
         self.assertIn("mythify-cli-{0}.tar.gz".format(VERSION), release)

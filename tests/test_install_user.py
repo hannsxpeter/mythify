@@ -84,6 +84,9 @@ class TestUserInstaller(unittest.TestCase):
             )
             self.assertEqual(install.returncode, 0, install.stderr)
             self.assertTrue((target / ".mythify" / "memory.json").is_file())
+            version = json.loads((package / "package.json").read_text(encoding="utf-8"))["version"]
+            self.assertIn("/blob/v{}/AGENTS.md".format(version), install.stdout)
+            self.assertIn("Keep existing agent instructions", install.stdout)
         self.assertTrue((prefix / "bin" / "mythify").is_file())
         create = self.run_cmd(
             ["node", str(wrapper), "plan", "create", "Caller plan", "--name", "caller"], cwd=project, env=env,
@@ -96,6 +99,16 @@ class TestUserInstaller(unittest.TestCase):
         self.assertTrue((project / "alternate" / "memory.json").is_file())
         self.assertFalse((package / "alternate").exists())
         self.assertFalse((package / ".mythify").exists())
+
+        uninstall = self.run_cmd(
+            ["node", str(wrapper), "--prefix", str(prefix), "--skip-skills", "--uninstall"],
+            cwd=project, env=env,
+        )
+        self.assertEqual(uninstall.returncode, 0, uninstall.stderr)
+        self.assertIn("Uninstalling Mythify", uninstall.stdout)
+        self.assertNotIn("Run mythify status", uninstall.stdout)
+        self.assertNotIn("Optional protocol", uninstall.stdout)
+        self.assertTrue((project / ".mythify" / "plans" / "caller.json").is_file())
 
     def mcp_tool_names(self, launcher, cwd, env=None):
         """Handshake with an installed mythify-mcp launcher and list its tools."""

@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to publish (for example v7.2.1). Defaults to the latest v* tag.'
-        required: false
+        description: 'Existing vX.Y.Z tag to publish (for example v7.3.0).'
+        required: true
         type: string
 
 permissions:
@@ -15,39 +15,77 @@ permissions:
   id-token: write
 
 concurrency:
-  group: publish-${{ github.ref }}
+  group: publish-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Select release tag
+        id: release
+        shell: bash
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            tag="$REQUESTED_TAG"
+          else
+            tag="${GITHUB_REF#refs/tags/}"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "A release tag in the form vX.Y.Z is required."
+            exit 1
+          fi
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', steps.release.outputs.tag) || github.sha }}
+
+      - name: Verify release checkout
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          head_commit="$(git rev-parse --verify HEAD)"
+          if ! tag_commit="$(git rev-parse --verify --quiet "refs/tags/${RELEASE_TAG}^{commit}")"; then
+            echo "Release tag $RELEASE_TAG does not resolve to a commit."
+            exit 1
+          fi
+          if [[ "$head_commit" != "$tag_commit" ]]; then
+            echo "Checked-out commit does not match tag $RELEASE_TAG."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            event_commit="$(git rev-parse --verify "${GITHUB_SHA}^{commit}")"
+            if [[ "$head_commit" != "$event_commit" ]]; then
+              echo "Checked-out commit does not match the push event."
+              exit 1
+            fi
+          fi
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          if ! git merge-base --is-ancestor "$head_commit" refs/remotes/origin/main; then
+            echo "Tagged commit is not on main."
+            exit 1
+          fi
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           registry-url: 'https://registry.npmjs.org'
 
-      # Trusted publishing (OIDC) needs npm 11.5.1 or newer. The trusted
-      # publisher on npmjs.com is bound to this repository and this file name.
-      - name: Use an npm that supports trusted publishing
-        run: npm install -g npm@11 && npm --version
-
-      - name: Verify release identity
+      - name: Verify release versions
         shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           set -euo pipefail
-          if [[ -n "${{ inputs.tag }}" ]]; then
-            tag_version="${{ inputs.tag }}"
-            tag_version="${tag_version#v}"
-          else
-            tag_version="${GITHUB_REF_NAME#v}"
-          fi
+          tag_version="${RELEASE_TAG#v}"
           version="$(node -p "require('./package.json').version")"
           if [[ "$tag_version" != "$version" ]]; then
             echo "Tag v$tag_version does not match package.json version $version."
@@ -58,16 +96,18 @@ jobs:
             echo "package.json version $version does not match CLI VERSION $cli_version."
             exit 1
           fi
-          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
-            echo "Tagged commit is not on main."
-            exit 1
-          fi
+
+      # Trusted publishing (OIDC) needs npm 11.5.1 or newer. npm also requires
+      # a trusted publisher configured for this repository and workflow file.
+      - name: Use an npm that supports trusted publishing
+        run: npm install -g npm@11 && npm --version
 
       - name: Lint and package smoke
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           python3 scripts/lint.py
-          python3 scripts/package_cli.py --check-release-tag "v$(node -p "require('./package.json').version")"
+          python3 scripts/package_cli.py --check-release-tag "$RELEASE_TAG"
 
       - name: Publish
         shell: bash

@@ -12,15 +12,14 @@ decision log are in [docs/architecture.md](../architecture.md).
 record stamps it as `provenance.mythify_version`, and `scripts/package_cli.py`
 reads it to name `dist/mythify-cli-X.Y.Z.tar.gz` and to check the release tag.
 
-These must agree with it when a release is cut. The lint `version` check
-compares the three files with `VERSION`; the tag is checked when the release
-workflow runs:
+The release checks compare each of the following against `VERSION`.
 
 | Place | Form | Checked by |
 | :--- | :--- | :--- |
 | `CHANGELOG.md` | top release heading `## [X.Y.Z] - YYYY-MM-DD`, with the `[Unreleased]` and `[X.Y.Z]` compare links | lint `version`; `tests/test_release_version.py` checks the heading and every compare link |
 | `SECURITY.md` | supported line `X.x` | lint `version` |
 | `docs/maintainers/RELEASE-CHECKLIST.md` | ``Current release target: `vX.Y.Z` `` and the asset names | lint `version` (target line); `tests/test_release_version.py` and `tests/test_release_metadata.py` (asset names) |
+| `package.json` | `"version": "X.Y.Z"` | `tests/test_release_metadata.py` and the npm publishing workflow |
 | release tag | `vX.Y.Z` | `python3 scripts/package_cli.py --check-release-tag vX.Y.Z`, run by the release workflow before anything is built |
 
 `tests/test_release_metadata.py` also pins the version and the release date
@@ -71,7 +70,7 @@ CI's `Repository hygiene` job and the release workflow run it.
 | `text` | a file contains an en dash (U+2013), an em dash (U+2014), U+FE0F, or a code point in U+1F000-1FAFF, U+2600-27BF, or U+2B00-2BFF |
 | `prose` | `scripts/check_prose_quality.py` reports a finding |
 | `model-agnostic` | a file names a model or a removed model-routing identifier, or a shipped surface names a vendor or host (see below) |
-| `dependencies` | a dependency manifest (`package.json`, `requirements*.txt`, a pyproject dependency list, and similar) or `node_modules` is in the tree, or a `scripts/*.py` or `tests/*.py` file imports a module outside the standard library and those two folders |
+| `dependencies` | the root `package.json` declares dependencies, another dependency manifest or `node_modules` appears, JavaScript falls outside the allowed npm wrapper, or Python code in `scripts/` or `tests/` imports an external package |
 | `mcp-surface` | a `TOOL_ALLOWLIST` entry is not a parser leaf or repeats, the typed tools fail to build, or the `mythify` tool description does not list exactly the other leaves |
 | `links` | a relative Markdown link, reference, or image does not resolve to a file in the tree (anchors are ignored) |
 | `source-size` | `scripts/check_runtime_source_size.py` reports a file over the nonblank line ceiling |
@@ -129,7 +128,8 @@ kept only in `scripts/lint.py` (tests import them):
   `scripts/check_prose_quality.py`, `protocol/`, `skills/`, `AGENTS.md`,
   `README.md`, `SECURITY.md`, `CONTRIBUTING.md`,
   `docs/maintainers/*.md`, `CODE_OF_CONDUCT.md`, and every
-  `docs/*.md` except `docs/mcp.md`. Lower-case "cursor" is an ordinary word
+  `docs/*.md` except `docs/mcp.md`. The rule also covers `CLAUDE.md` and
+  `assets/*.svg`. Lower-case "cursor" is an ordinary word
   there (report cursors), so only the editor's vendor forms match.
 
 A routing identifier matches case-insensitively as a prefix after any
@@ -165,8 +165,9 @@ fact from code or adds a lint check over one that edits prose.
 
 [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) holds the exact ordered commands:
 version, regenerate, full suite on 3.9 and current Python, lint, the release
-workflow gates, installer smoke, MCP smoke, packaging, checksums, tag, and the
-tag-triggered workflow. Do not tag from a commit whose CI is red.
+workflow gates, installer smoke, MCP smoke, packaging, checksums, repository
+metadata, tag, GitHub release and npm publication. Both publishing workflows
+start on the tag. Confirm CI passes on the release commit before tagging.
 
 ## Lint or CI regression on main
 
@@ -187,6 +188,6 @@ the SHA.
 Every job in `ci.yml` and `release.yml` runs on `ubuntu-24.04`, not
 `ubuntu-latest`. The `Python 3.9` job needs a runner image for which
 `actions/setup-python` publishes a 3.9 build; when `ubuntu-latest` moves to
-an image without one, that job fails at setup and blocks every release (step
-10 of the release checklist). Keep the pin until 3.9 support is dropped, then
+an image without one, that job fails at setup and blocks the tag step of
+the release checklist. Keep the pin until 3.9 support is dropped, then
 move all jobs to the next image together.

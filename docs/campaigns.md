@@ -168,7 +168,8 @@ mythify --version
 mythify campaign --help
 ```
 
-The version should be 6.1.0 or later, the first release with campaign support. A stale launcher,
+Plan-backed campaigns first shipped in 6.1.0. Use a [supported release](../SECURITY.md)
+for current commands and evidence rules. A stale launcher,
 workspace copy, or skill from another release can still recommend commands
 the runtime does not have. Use the same release for the CLI and skills, and
 check the saved MCP command if its tools still resolve to an older path.
@@ -178,10 +179,9 @@ Attach the existing execution plan with `--plan`; do not create a second
 executor or reset progress to obtain campaign behavior.
 
 To roll the runtime back, run the previous release's installer against the
-same prefix and keep the project state. Version 6.0 retains the normal plan
-loop and ignores campaign metadata. Reinstalling 6.1 restores the campaign
-interface over the preserved plan. The installer's ownership checks and
-transactional rollback also protect an installation that fails mid-update.
+same prefix and keep the project state. Check that the target version
+supports the commands and saved fields you use. The installer checks
+ownership and restores replaced files if installation fails.
 
 See [MCP setup](mcp.md) for the equivalent typed tools and
 [the command reference](commands.md) for every flag.

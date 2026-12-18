@@ -40,7 +40,7 @@ function c(color, text) {
 function usage() {
   console.log(`
 ${c('bold', 'mythify')} ${c('dim', 'v' + PKG.version)}
-Prove done. Plans close only on a passing check.
+Plan the work. Check each step.
 
 ${c('bold', 'Install')}
   npx @hxp-tools/mythify@latest
@@ -52,7 +52,7 @@ ${c('bold', 'Run the CLI from the package')}
   npx @hxp-tools/mythify@latest plan create "GOAL" --steps '...'
 
 ${c('bold', 'Requirements')}
-  Python 3.9+ and a POSIX host with sh for the installer.
+  Python 3.9+ and a POSIX shell. This npm wrapper also needs Node.js 18+.
 `);
 }
 
@@ -113,12 +113,14 @@ function main(argv) {
       return arg !== '--install';
     });
     console.log(c('cyan', 'mythify') + ' ' + c('dim', 'v' + PKG.version));
-    console.log(c('dim', 'Installing the CLI and skills...'));
+    const uninstall = installArgs.includes('--uninstall');
+    console.log(c('dim', uninstall ? 'Uninstalling Mythify...' : 'Installing Mythify...'));
     console.log('');
     const code = run('sh', [INSTALLER].concat(installArgs));
-    if (code === 0) {
+    if (code === 0 && !uninstall) {
       console.log('');
-      console.log(c('green', 'Next: copy AGENTS.md into your project, then run mythify status.'));
+      console.log(c('green', 'Run mythify status in your project. Keep existing agent instructions.'));
+      console.log(c('dim', 'Optional protocol: https://github.com/hannsxpeter/mythify/blob/v' + PKG.version + '/AGENTS.md'));
       console.log(c('dim', 'Docs: ' + (PKG.homepage || 'https://github.com/hannsxpeter/mythify')));
     }
     return code;

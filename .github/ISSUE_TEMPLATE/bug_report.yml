@@ -29,6 +29,7 @@ body:
       label: Install method
       description: How are you running Mythify?
       options:
+        - Installed with npx @hxp-tools/mythify
         - Installed with scripts/install_user.sh from a clone
         - Installed from the mythify-cli release archive
         - Run from a clone with python3 scripts/mythify.py
@@ -41,7 +42,7 @@ body:
     attributes:
       label: Mythify version
       description: Output of mythify --version (or python3 scripts/mythify.py --version).
-      placeholder: Mythify v6.0.0
+      placeholder: Mythify vX.Y.Z
     validations:
       required: true
   - type: textarea

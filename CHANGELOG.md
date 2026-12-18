@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Manual npm publication now requires an existing release tag and checks
+  the commit being published against that tag and `main`. Previously the
+  ancestry check used the commit that started the workflow.
+- The setup guide and npm help now state the Node.js 18 requirement for
+  `npx`. The bug report form lists npm, and the release checklist checks
+  the package version, commit and download.
+- The npm wrapper links to the installed version's protocol and reminds you
+  to keep your own instructions. Uninstalling no longer prints setup advice.
+- The architecture guide lists the step gate and metrics modules. A test
+  compares the module list with the runtime files.
+
 ## [7.3.0] - 2026-12-18
 
 ### Added
