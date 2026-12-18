@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.6] - 2026-12-18
+
 ### Added
 
 - Added a local post-release check for live MCP sessions across the supported
@@ -2420,7 +2422,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.5...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.6...HEAD
+[7.3.6]: https://github.com/hannsxpeter/mythify/compare/v7.3.5...v7.3.6
 [7.3.5]: https://github.com/hannsxpeter/mythify/compare/v7.3.4...v7.3.5
 [7.3.4]: https://github.com/hannsxpeter/mythify/compare/v7.3.3...v7.3.4
 [7.3.3]: https://github.com/hannsxpeter/mythify/compare/v7.3.2...v7.3.3
