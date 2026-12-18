@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- `mythify doctor` no longer detects the `gemini` command or checks its
+  user and project settings. The MCP guide now focuses on Antigravity
+  (`agy`) for this integration.
+
 ## [7.3.2] - 2026-12-18
 
 ### Added

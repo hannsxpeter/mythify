@@ -294,9 +294,14 @@ class TestDenylistEntriesFire(unittest.TestCase):
         self.assertTrue(lint.in_vendor_scope("assets/hero.svg"))
         self.assertTrue(lint.in_vendor_scope("assets/bestiary.svg"))
         self.assertTrue(lint.in_vendor_scope("CLAUDE.md"))
-        # The host config path token is allowed only in the MCP setup table.
-        self.assertEqual(lint.model_agnostic_hits("~/.gemini/config/mcp_config.json", path="docs/mcp.md"), [])
-        self.assertIn("gemini", lint.model_agnostic_hits("~/.gemini/config/mcp_config.json", path="README.md"))
+
+    def test_only_antigravity_mcp_paths_are_allowed_in_setup_docs(self):
+        for folder in ("config", "antigravity-cli"):
+            token = f"`~/.gemini/{folder}/mcp_config.json`"
+            self.assertEqual(lint.model_agnostic_hits(token, path="docs/mcp.md"), [])
+            self.assertIn("gemini", lint.model_agnostic_hits(token, path="README.md"))
+        for token in ("`~/.gemini/settings.json`", "`~/.gemini/config/mcp_config.json.bak`"):
+            self.assertIn("gemini", lint.model_agnostic_hits(token, path="docs/mcp.md"))
 
     def test_mcp_host_exceptions_only_cover_the_setup_label_and_paths(self):
         path = "docs/mcp.md"
@@ -328,11 +333,15 @@ class TestDenylistEntriesFire(unittest.TestCase):
 
     def test_doctor_catalog_permits_only_host_literals_in_their_own_file(self):
         path = "scripts/host_paths.json"
-        for label in ('"Grok Build (Cursor)"', '"~/.grok/config.toml"', '"Gemini CLI"', '"~/.gemini/settings.json"'):
+        for label in ('"Grok Build (Cursor)"', '"~/.grok/config.toml"', '"~/.gemini/antigravity/skills"'):
             with self.subTest(label=label):
                 self.assertEqual(lint.model_agnostic_hits(label, vendors=False, path=path), [])
                 self.assertTrue(lint.model_agnostic_hits(label, path="scripts/mythify_doctor_hosts.py"))
-        for line in ('"Grok Build (Cursor) Auto"', '"~/.gemini/model.json"', '"Gemini CLI", "model_router"', '"grok-3"'):
+        for line in (
+            '"Grok Build (Cursor) Auto"', '"~/.gemini/model.json"', '"grok-3"', '"gemini"',
+            '"~/.gemini/antigravity/skills", "model_router"',
+            '"~/.gemini/settings.json"', '"{project}/.gemini/settings.json"', '"~/.gemini/GEMINI.md"',
+        ):
             with self.subTest(line=line):
                 self.assertTrue(lint.model_agnostic_hits(line, vendors=False, path=path))
 
@@ -382,7 +391,7 @@ class TestDenylistEntriesFire(unittest.TestCase):
 
 
 class TestRemovedModelSurface(unittest.TestCase):
-    """The removed model-routing commands, flags, and modules stay removed."""
+    """Removed host settings, model-routing commands, flags and modules stay removed."""
 
     DELETED_PATHS = (
         "scripts/mythify_model_policy.py",
@@ -405,6 +414,25 @@ class TestRemovedModelSurface(unittest.TestCase):
     def test_model_modules_and_manifest_are_deleted(self):
         for relative in self.DELETED_PATHS:
             self.assertFalse((REPO_ROOT / relative).exists(), relative)
+
+    def test_doctor_ignores_retired_settings_but_checks_antigravity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            home, project = root / "home", root / "project"
+            active = project / ".agents/mcp_config.json"
+            retired = [folder / ".gemini/settings.json" for folder in (home, project)]
+            for path in [active, *retired]:
+                path.parent.mkdir(parents=True)
+                path.write_text('{"mcpServers":{"mythify":{}}}', encoding="utf-8")
+            result = warm_cli.run(
+                ["doctor", "--json"], cwd=str(project),
+                env={"HOME": str(home), "PATH": str(root)}, timeout=120,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            checks = json.loads(result.stdout)["checks"]
+            invalid = [(c["host"], c["subject"]) for c in checks if c["code"] == "mcp_command_invalid"]
+            self.assertEqual(invalid, [("Antigravity", str(active))])
+            self.assertFalse(any("gemini" in c.get("host", "").lower() for c in checks))
 
     def test_removed_commands_and_model_flags_are_rejected(self):
         cases = (

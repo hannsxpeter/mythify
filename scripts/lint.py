@@ -422,14 +422,13 @@ PATH_ALLOWED_TOKENS = {
         re.compile(re.escape(json.dumps(token))) for token in (
             "Grok Build (Cursor)", "grok", "~/.grok", "/Applications/Grok Build.app",
             "~/.grok/config.toml", "{project}/.grok/config.toml", "~/.grok/skills",
-            "Gemini CLI", "gemini", "~/.gemini/settings.json", "~/.gemini/GEMINI.md",
-            "{project}/.gemini/settings.json", "~/.gemini/antigravity", "~/.gemini/antigravity-cli",
+            "~/.gemini/antigravity", "~/.gemini/antigravity-cli",
             "~/.gemini/antigravity/skills", "~/.gemini/config/mcp_config.json",
             "~/.gemini/antigravity-cli/mcp_config.json",
         )
     ),
     "docs/mcp.md": (
-        re.compile(r"~/\.gemini/[\w./-]*"),
+        re.compile(r"`~/\.gemini/(?:config|antigravity-cli)/mcp_config\.json`"),
         re.compile(r"^\| Grok Build \(Cursor\) \|"),
         re.compile(r"`(?:~/)?\.grok/config\.toml`"),
     ),
