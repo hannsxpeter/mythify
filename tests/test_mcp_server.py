@@ -263,6 +263,23 @@ class TestHandshake(McpServerCase):
         self.assertIn("map_resolve", result["instructions"])
         self.assertNotIn("product", result["instructions"])
         self.assertNotIn("_meta", result)
+        self.assertNotIn("resultType", result)
+        listed = client.request("tools/list")["result"]
+        self.assertNotIn("resultType", listed)
+        self.assertNotIn("ttlMs", listed)
+        self.assertNotIn("cacheScope", listed)
+        self.assertNotIn("resultType", client.call("status", {"json": True, "recent": 0}))
+        legacy_meta = {"io.modelcontextprotocol/protocolVersion": "2025-06-18"}
+        listed_with_meta = client.request("tools/list", {"_meta": legacy_meta})["result"]
+        self.assertEqual(listed_with_meta.pop("_meta"), {
+            "io.modelcontextprotocol/serverInfo": result["serverInfo"],
+        })
+        self.assertEqual(listed_with_meta, listed)
+        rejected = client.call("status", {"json": "invalid"})
+        self.assertEqual(rejected, {
+            "isError": True,
+            "content": [{"type": "text", "text": "[FAIL] Argument 'json' must be a boolean."}],
+        })
 
     def test_initialize_falls_back_for_unsupported_version(self):
         client = self.start()
@@ -273,6 +290,9 @@ class TestHandshake(McpServerCase):
         client = self.start()
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}
         discovered = client.request("server/discover", {"_meta": meta})["result"]
+        self.assertEqual(discovered["resultType"], "complete")
+        self.assertEqual(discovered["ttlMs"], 0)
+        self.assertEqual(discovered["cacheScope"], "private")
         self.assertEqual(
             discovered["supportedVersions"],
             ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"],
@@ -281,14 +301,25 @@ class TestHandshake(McpServerCase):
         self.assertTrue(discovered["instructions"])
         server_info = discovered["_meta"]["io.modelcontextprotocol/serverInfo"]
         self.assertEqual(server_info["name"], "mythify-mcp")
+        self.assertEqual(client.request("server/discover")["result"], discovered)
 
         listed = client.request("tools/list", {"_meta": meta})["result"]
+        self.assertEqual(listed["resultType"], "complete")
+        self.assertEqual(listed["ttlMs"], 0)
+        self.assertEqual(listed["cacheScope"], "private")
         self.assertIn("verify_run", [tool["name"] for tool in listed["tools"]])
         self.assertEqual(listed["_meta"]["io.modelcontextprotocol/serverInfo"], server_info)
 
         called = client.call("route", {"task": "fix the parser", "json": True}, meta=meta)
         self.assertFalse(called["isError"], result_text(called))
+        self.assertEqual(called["resultType"], "complete")
+        self.assertNotIn("ttlMs", called)
         self.assertEqual(called["_meta"]["io.modelcontextprotocol/serverInfo"], server_info)
+        rejected = client.call("status", {"json": "invalid"}, meta=meta)
+        self.assertTrue(rejected["isError"])
+        self.assertEqual(rejected["resultType"], "complete")
+        self.assertEqual(result_text(rejected), "[FAIL] Argument 'json' must be a boolean.")
+        self.assertEqual(client.request("ping", {"_meta": meta})["result"]["resultType"], "complete")
 
     def test_ping_and_notifications(self):
         client = self.start()

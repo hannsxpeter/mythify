@@ -218,6 +218,93 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(json.loads(out)["checks"][-1]["status"], "ok")
 
+    def test_probe_detects_missing_result_type_in_stateless_responses(self):
+        run = subprocess.run
+        for method in ("server/discover", "tools/list", "tools/call"):
+            with self.subTest(method=method):
+                probed = []
+
+                def run_incomplete(argv, **kwargs):
+                    requests = [json.loads(line) for line in kwargs["input"].splitlines()]
+                    process = run(argv, **kwargs)
+                    self.assertEqual(process.returncode, 0)
+                    if requests[0]["method"] != "server/discover":
+                        return process
+                    self.assertNotIn("initialize", {request["method"] for request in requests})
+                    probed.append(method)
+                    request_id, = (request["id"] for request in requests if request["method"] == method)
+                    replies = [json.loads(line) for line in process.stdout.splitlines()]
+                    for reply in replies:
+                        if reply["id"] == request_id:
+                            del reply["result"]["resultType"]
+                    process.stdout = "\n".join(json.dumps(reply) for reply in replies)
+                    return process
+
+                with patch.object(mythify_doctor.subprocess, "run", side_effect=run_incomplete):
+                    code, out = self.invoke("--json", "--probe")
+                self.assertEqual(probed, [method])
+                self.assertEqual(code, 2, out)
+                check = json.loads(out)["checks"][-1]
+                self.assertEqual((check["code"], check["status"]), ("mcp.probe", "error"))
+                self.assertIn(method, check["message"])
+                self.assertIn("resultType", check["message"])
+
+    def test_probe_rejects_invalid_stateless_metadata(self):
+        state = Path("/known/project/.mythify")
+        server_info = {"name": "mythify-mcp", "version": mythify.VERSION}
+        complete = {"resultType": "complete", "_meta": {"io.modelcontextprotocol/serverInfo": server_info}}
+        cache = {"ttlMs": 0, "cacheScope": "private"}
+        foreign_meta = {"io.modelcontextprotocol/serverInfo": {**server_info, "name": "foreign"}}
+        replies = [
+            {**complete, **cache, "supportedVersions": ["2026-07-28"], "capabilities": {"tools": {}}},
+            {**complete, **cache, "tools": [{"name": "doctor"}, {"name": "status"}]},
+            {**complete, "isError": False, "content": [
+                {"type": "text", "text": json.dumps({"state_dir": str(state)}) + "\nexit_code: 0"},
+            ]},
+        ]
+
+        def validate(results):
+            stdout = "\n".join(json.dumps({"id": index, "jsonrpc": "2.0", "result": reply})
+                               for index, reply in enumerate(results, 1))
+            return mythify_doctor._probe_result(stdout, mythify.VERSION, state, stateless=True)
+
+        self.assertIsNone(validate(replies))
+        for index, field, value, message in (
+            (0, "ttlMs", True, "server/discover did not report valid cache metadata"),
+            (1, "ttlMs", -1, "tools/list did not report valid cache metadata"),
+            (1, "ttlMs", float("nan"), "tools/list did not report valid cache metadata"),
+            (1, "cacheScope", "shared", "tools/list did not report valid cache metadata"),
+            (2, "_meta", foreign_meta, "tools/call identified a different release"),
+            (0, "supportedVersions", ["2025-11-25"], "did not advertise the requested stateless protocol"),
+            (0, "capabilities", {"tools": False}, "did not advertise tool support"),
+        ):
+            with self.subTest(field=field, value=value):
+                invalid = replies[:]
+                invalid[index] = {**invalid[index], field: value}
+                self.assertIn(message, validate(invalid))
+        self.assertIn("invalid diagnostic response", validate([replies[0], [], replies[2]]))
+
+    def test_probe_shares_one_timeout_between_lifecycles(self):
+        run = subprocess.run
+        budgets = []
+
+        def run_with_budget(argv, **kwargs):
+            budgets.append(kwargs["timeout"])
+            if len(budgets) == 2:
+                raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+            return run(argv, **kwargs)
+
+        with patch.object(mythify_doctor, "time") as clock, patch.object(
+            mythify_doctor.subprocess, "run", side_effect=run_with_budget
+        ):
+            clock.monotonic.side_effect = [100, 101, 100 + mythify_doctor.PROBE_TIMEOUT]
+            code, out = self.invoke("--json", "--probe")
+        self.assertEqual(budgets, [mythify_doctor.PROBE_TIMEOUT - 1, 0])
+        self.assertEqual(code, 2, out)
+        check = json.loads(out)["checks"][-1]
+        self.assertEqual((check["code"], check["status"]), ("mcp.probe", "error"))
+        self.assertEqual(check["message"], "The MCP probe timed out.")
+
     def test_probe_isolates_subprocess_and_reports_failure_without_its_output(self):
         def fail_probe(argv, **kwargs):
             self.assertEqual(argv, [sys.executable, "-IB", "-S", str(mythify_doctor.CLI_PATH), "mcp"])

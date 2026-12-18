@@ -341,8 +341,9 @@ alone. It never deletes old versions or runs a command from a host file.
   paths and unknown wrappers. It can identify an obsolete MCP target from
   a versioned install path or a version in a directly configured CLI script.
 - **Local MCP probe.** With `--probe`, the running copy of Mythify starts
-  its own server in a temporary workspace, lists its tools and calls
-  `status`. To confirm that a particular host loaded the configuration,
+  its own server in a temporary workspace. It checks both initialization
+  and stateless discovery, then lists tools and calls `status` through
+  each protocol path. To confirm that a particular host loaded the configuration,
   call `status` from that host and check the reported project path.
 
 The exit code is 2 for errors and 0 for a clean scan or warnings alone.

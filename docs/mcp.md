@@ -296,12 +296,12 @@ The server supports two eras of the MCP lifecycle:
   `2025-06-18`, `2025-03-26`, and `2024-11-05`. `initialize` echoes the
   client's `protocolVersion` when it is in that list and answers `2025-11-25`
   otherwise. `notifications/initialized` is accepted and ignored.
-- Stateless era. `server/discover` returns `supportedVersions`,
-  `capabilities`, and `instructions`. Requests may arrive without
-  `initialize`; when a request carries
-  `params._meta["io.modelcontextprotocol/protocolVersion"]`, the result
-  carries `_meta["io.modelcontextprotocol/serverInfo"]` with the server name
-  and version.
+- Stateless era. Requests may arrive without `initialize`. `server/discover`
+  advertises supported versions, capabilities, and the server name and
+  version. Requests with protocol version metadata also receive the server
+  name and version. Discovery and `2026-07-28` responses include
+  `resultType: "complete"`. Discovery and stateless `tools/list` mark their
+  responses as private and immediately stale.
 
 Other methods: `ping`, `tools/list`, `tools/call`, and
 `notifications/cancelled`. Unknown methods get `-32601`, malformed JSON gets
