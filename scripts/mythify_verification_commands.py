@@ -3,10 +3,13 @@
 import json
 import os
 import re
+import uuid
 
 from mythify_checks import add_check_parsers
 from mythify_evidence_guard import run_disabled
 from mythify_gate import add_gate_parser
+from mythify_io import jsonl_file_lock
+from mythify_learning import capture_failed_check
 from mythify_reuse import REUSE_HELP
 
 
@@ -67,14 +70,17 @@ def cmd_verify_run(args, state):
     count_label = ", {0} tests".format(count) if isinstance(count, int) else ""
     if record.get("reused_from"):
         count_label += ", reused"
+    run_id = record.get("id")
+    id_label = " Verification ID: {0}".format(run_id) if run_id else ""
     print(
-        "[{0}] {1}: {2} (exit {3}, {4:.2f}s{5})".format(
+        "[{0}] {1}: {2} (exit {3}, {4:.2f}s{5}){6}".format(
             "OK" if record["verified"] else "FAIL",
             "VERIFIED" if record["verified"] else "UNVERIFIED",
             label,
             record["exit_code"],
             record["duration_seconds"],
             count_label,
+            id_label,
         )
     )
     if not record["verified"]:
@@ -125,6 +131,8 @@ def cmd_reflect(args, state):
                 "next": args.next,
                 "root_cause": args.root_cause,
                 "lesson": args.lesson,
+                "failed_check": args.failed_check,
+                "intervention": args.intervention,
             }.items() if value is not None
         }
     missing = [key for key in ("action", "outcome", "observation", "next") if not payload.get(key)]
@@ -145,11 +153,35 @@ def cmd_reflect(args, state):
         "lesson": str(lesson) if lesson else None,
         "timestamp": _deps["now_iso_func"](),
     }
-    _deps["append_jsonl_func"](state / "reflections.jsonl", record)
+    failed_check = payload.get("failed_check")
+    intervention = payload.get("intervention")
+    if intervention is not None and (
+        not isinstance(intervention, str) or not intervention.strip() or not failed_check
+    ):
+        _deps["fail_func"]("[FAIL] Recording an intervention requires text and --failed-check.")
+        return 1
+    if failed_check is not None:
+        try:
+            with jsonl_file_lock(state / "verifications.jsonl"):
+                record.update(capture_failed_check(state, failed_check))
+                record["id"] = "i-" + uuid.uuid4().hex
+                record["intervention"] = intervention or record["action"]
+                record["timestamp"] = _deps["now_iso_func"]()
+                _deps["append_jsonl_func"](state / "reflections.jsonl", record)
+        except (TimeoutError, ValueError) as exc:
+            _deps["fail_func"]("[FAIL] " + str(exc))
+            return 1
+    else:
+        _deps["append_jsonl_func"](state / "reflections.jsonl", record)
     print("[OK] Reflection recorded ({0}).".format(record["outcome"]))
     if record["lesson"]:
         detail = "Auto-recorded from a reflection (outcome: {0}). Action: {1}".format(record["outcome"], record["action"])
-        _deps["write_lesson_func"](state / "lessons", record["lesson"], detail, ["auto-reflected"])
+        metadata = {}
+        if failed_check is not None:
+            metadata.update(plan=record["plan"], step_id=record["step_id"],
+                            evidence=[record["failed_check"]], intervention_id=record["id"])
+        _deps["write_lesson_func"](state / "lessons", record["lesson"], detail,
+                                  ["auto-reflected"], **metadata)
         print("[OK] Lesson recorded (project): {0}".format(record["lesson"]))
     return 0
 
@@ -188,5 +220,8 @@ def add_verification_parsers(sub, symbols):
     parser.add_argument("--observation", help="What actually happened.")
     parser.add_argument("--next", help="The next action to take.")
     parser.add_argument("--root-cause", dest="root_cause", help="Root cause, if known.")
-    parser.add_argument("--lesson", help="Lesson to auto-record as a project lesson.")
+    parser.add_argument("--lesson", help="Lesson to record as a proposed project lesson.")
+    parser.add_argument("--failed-check", metavar="ID",
+                        help="Link an intervention to the latest matching failed plan step verification.")
+    parser.add_argument("--intervention", help="What changed after the failed check (defaults to --action).")
     parser.set_defaults(handler=cmd_reflect)

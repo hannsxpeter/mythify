@@ -14,13 +14,68 @@ runs that command and files the result against the step, which is what lets
 
 `mythify step ID completed` needs a RESULT and a passing `verify run` recorded
 after the step started. If the step stores a `verify_command`, the recorded
-command must match it. `MYTHIFY_REQUIRE_VERIFIED_STEP=0` waives the gate, and
-the waiver is stamped on the step.
+command must match it. The legacy `MYTHIFY_REQUIRE_VERIFIED_STEP=0` waiver
+is recorded on eligible steps. Imported steps always need executed evidence.
 
 For work that spans sessions, `mythify campaign start "GOAL" --plan NAME`
 attaches to an existing plan, and `mythify campaign prompt NAME` resumes it.
 Campaigns reuse the plan's steps and verification records and complete steps
 only through the strict evidence gate. See [campaigns.md](campaigns.md).
+
+## Catch up and continuation
+
+For "Where did we stop?", run `mythify status --brief`. It shows the goal,
+current step, relevant evidence and any pending decision. Stop there. A
+summary grants no permission to edit files, run saved commands or deliver work.
+
+For "Keep going", compare the latest request with `mythify route "Keep going"`
+and the current files. `mythify attention --json` explains which plan step
+needs work, why, and which checks support that conclusion. Resolve a pending
+human decision with the person's words before proceeding.
+
+Suppose GP-101 was checked upstream and step 1 passed `test -s old`. The
+owner then changes its verifier to `test -s current`. The old file still
+exists. Catch-up reports the change. Continuation points to the same plan.
+The old result cannot complete the step.
+
+1. Read GP-101 and confirm the change fits the request. Use
+   `mythify plan import --refresh --step 1` to update the existing step.
+   This leaves the artifact and evidence history intact and runs nothing.
+2. Read `mythify plan show`. Only if authorized, run `mythify plan verify 1`.
+   Fix any failure within scope. An outcome's retry limits still apply.
+3. After the new check passes, record the actual result with
+   `mythify step 1 completed "test -s current passed"`.
+
+The same rules apply to GodAudits remediation tasks and changes in acceptance
+criteria. A missing, duplicate or superseded task needs upstream review.
+For a completed step, refresh requires an explicit step ID and retains the
+previous result. With multiple active imports, specify the reviewed step.
+When the upstream owner retires a completed task in a non-ordered plan,
+review the reason and get authorization before marking that step skipped.
+
+A completed ordered task requires the person's explicit authorization to
+reopen. Use `mythify plan import --refresh --step ID --human-input TEXT`
+with their actual words. First resolve uncheckpointed changes in a scoped
+campaign. Even an edit to a tracked artifact counts if it falls within the
+checkpoint. Import refresh cannot change the scope baseline. Mythify keeps
+the existing IDs, history and scope checkpoint. It reopens the changed task and the later work that depended on it. Verify each
+step again in order. The permission to reopen cannot approve a later change.
+
+### Optional updates for long sessions
+
+- If the host already has a turn hook, have it run
+  `mythify attention --changes --cursor chat` once for the project. It records
+  a local marker and warns once per relevant change to the task definition.
+  It skips Git, verification logs and network access. At resume and before
+  acting, use the full attention check even when the hook is quiet.
+- `mythify prompt next --delta --cursor chat` returns a baseline, then only
+  changes. Add `--reset` to restore the baseline after losing context.
+  Give each consumer a separate cursor. The plain prompt remains available.
+- `mythify attention --cursor chat` shows the current recommendation and
+  fingerprint. To acknowledge that exact item, repeat the command with
+  `--ack FINGERPRINT --reason "Reviewing the changed requirement"`. A new
+  fingerprint brings the item back. Neither seeing nor acknowledging a
+  message satisfies a gate. Ordinary reports have a separate cursor.
 
 ## Verification: proof, not promises
 
@@ -44,8 +99,10 @@ verify --reuse` works the same way.
 `verify check NAME` runs a named command from `.mythify/checks.json` (define it
 with `--set`), optionally on only the changed files through a `{files}`
 placeholder. A step can use `@NAME` as its `verify_command`. `verify gate` is a
-read-only check for a host's stop or pre-commit hook: it runs nothing and exits
-2 while an in-progress step lacks current passing evidence.
+read-only check for a host's stop or pre-commit hook. It runs nothing. Exit 2
+means a campaign scope violation, missing evidence on an active step or an
+invalid imported requirement. The gate checks completed imports and active
+steps. When idle it also checks the next step. An unreadable plan exits 1.
 
 ### Checks that cannot fail
 
@@ -83,8 +140,7 @@ keeps its documented meaning.
 A run that executed zero tests
 (a recorded count of 0, or recognized zero-test output with no count) never
 completes a step, with or without that reason; fix the test selection and re-run.
-Only the separate legacy opt-out `MYTHIFY_REQUIRE_VERIFIED_STEP=0` skips the
-evidence gate, and it stamps the step as waived.
+The legacy opt-out skips the evidence gate on eligible steps only.
 
 ## Maps: deciding before planning
 
@@ -140,7 +196,8 @@ A step that touches high-risk paths (auth, secrets, migrations, schema, deploy
 and CI config, payments) needs a review that covers the current source and the
 person's own words (`--human-input`) before it completes. Like the test-count
 drop, this check warns by default and refuses on a campaign plan;
-`MYTHIFY_RISK_GATE=0` waives it with a stamp.
+`MYTHIFY_RISK_GATE=0` records a waiver on eligible steps. Previously
+approved high-risk paths on reopened steps still need review and fresh approval.
 
 ## Memory and lessons
 
@@ -149,6 +206,19 @@ QUERY` hold what cost effort to learn. `lesson add TITLE DETAIL` records
 something learned the hard way; `--global` makes it apply to every project. The
 protocol tells the agent to read both at the start of a session, so a fresh
 session starts informed instead of blank.
+
+For a scoped project lesson, add `--plan NAME --step ID --evidence RUN_ID`.
+Keep the user's wording in `--original-words`, the proposed rule in `--rule`
+and when it applies in `--applicability`. Review the proposal with
+`lesson list --json`. Use `lesson status ID accepted` to include it in
+relevant incremental prompts. Acceptance requires matching passing evidence.
+Use `disabled` or `superseded` to withdraw a lesson.
+
+When correcting a failure, add `--failed-check RUN_ID --intervention TEXT`
+to `reflect`. `report --metrics --plan NAME` links the failure to subsequent
+runs of that verifier. A recurring failure can surface an earlier correction.
+A later pass alone cannot establish what caused it. Use [trials](trials.md)
+to compare instruction changes.
 
 ## Routing: "what should I even do here?"
 

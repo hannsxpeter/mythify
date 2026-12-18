@@ -3,9 +3,8 @@
 
 AGENTS.md is the canonical drop-in: a generated header line, a
 protocol-sha256 handshake line, a blank line, then the full protocol body.
-CLAUDE.md is a short pointer: the generated header line, a blank line, an
-`@AGENTS.md` import line, and one sentence naming AGENTS.md as the home of the
-protocol. The pointer text comes from scripts/mythify_protocol.py, the same
+CLAUDE.md contains only the `@AGENTS.md` import.
+The pointer text comes from scripts/mythify_protocol.py, the same
 text `protocol check` compares a pointer against. The embedded
 PROTOCOL_SOURCE_SHA256 constant in scripts/mythify_protocol.py is rewritten to
 the new digest in the same run, so a protocol edit cannot leave the handshake

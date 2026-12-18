@@ -47,6 +47,17 @@ names it.
 | Retry until a check passes | `outcome start` with a verifier and budgets, then `outcome check`. |
 | Multi-session work | All of the above, plus memory and lessons. |
 
+## Catch up and continue
+
+For "catch me up" or "where did we stop?", read `status --brief`, summarize
+the goal, progress, evidence and blocker, then stop. For "keep going",
+compare current intent with `attention` and the relevant files. Before
+acting, review saved commands and confirm the current request authorizes
+them. Keep the same plan. A handoff grants no permission to edit or deliver.
+
+See `references/autonomy-loop.md` for the optional turn check, recovery and
+incremental prompts. Other skills share that single host check.
+
 ## Campaigns
 
 For a long-running goal or an explicit campaign request, use the supported
@@ -109,7 +120,7 @@ when to escalate ceremony. When the project has `.godplans/PLAN.mdx` or
 - `step N completed` refuses without a RESULT and a passing `verify run`
   recorded after the step started. A stored `verify_command` must match the
   recorded command. `MYTHIFY_REQUIRE_VERIFIED_STEP=0` waives this only when
-  the user asks, and the waiver is stamped on the step.
+  the user asks and the step is eligible. Imported steps require proof.
 - `--reuse`, `verify check`, `verify gate`, findings reviews, test-count
   drops, and high-risk paths: see `references/self-verification.md`.
 - `verify claim CLAIM EVIDENCE` records a statement when nothing can run. It

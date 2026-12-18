@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mythify_findings import all_findings, list_findings_reviews, read_review_readonly
 from mythify_io import read_jsonl
+from mythify_learning import learning_view
 from mythify_plans import list_plan_slugs, load_plan
 from mythify_runtime_helpers import parse_iso_timestamp
 
@@ -73,7 +74,7 @@ def build_metrics(state, plan=None):
         if plan not in slugs:
             return None
         slugs = [plan]
-    ledger = [r for r in read_jsonl(state / "verifications.jsonl") if r.get("kind") == "executed"]
+    ledger = [r for r in read_jsonl(state / "verifications.jsonl") if isinstance(r, dict) and r.get("kind") == "executed"]
     steps = []
     for slug in slugs:
         loaded = load_plan(state, slug)
@@ -95,7 +96,11 @@ def build_metrics(state, plan=None):
     totals["review_rounds"] = sum(r["rounds"] for r in reviews)
     for key in ("open", "fixed", "dismissed"):
         totals["findings_" + key] = sum(r[key] for r in reviews)
-    return {"plans": slugs, "steps": steps, "reviews": reviews, "totals": totals}
+    view = {"plans": slugs, "steps": steps, "reviews": reviews, "totals": totals}
+    learning = learning_view(state, plan)
+    if learning is not None:
+        view["learning"] = learning
+    return view
 
 
 def _cell(value):
@@ -126,6 +131,27 @@ def format_metrics(view):
         "dismissed {findings_dismissed})".format(saved=_cell(t["seconds_saved"]), **t))
     if t["unreadable_reviews"]:
         lines.append("Unreadable review files skipped: {0}".format(t["unreadable_reviews"]))
+    learning = view.get("learning")
+    if learning:
+        lines.append("Project lessons: {proposed} proposed, {accepted} accepted, "
+                     "{disabled} disabled, {superseded} superseded".format(**learning["lessons"]))
+        lines.append("Intervention follow-up: {interventions_followed_by_run}/{interventions} "
+                     "with a matching run, {interventions_followed_by_pass}/{interventions} "
+                     "with a matching pass".format(**learning["totals"]))
+        lines.append("Repeated failures: {repeated_failures}/{recorded_failures} recorded failures "
+                     "across {repeated_failure_groups} repeated check groups".format(**learning["totals"]))
+        for row in learning["interventions"]:
+            followup = (row["passing_check"] or row["first_followup"] or {}).get("id", "none")
+            lines.append("  {0}#{1} {2}: {3} (failed check {4}, follow-up {5}, failure to pass {6})".format(
+                row["plan"], row["step_id"], row["id"], row["action"], row["failed_check"].get("id", "unknown"),
+                followup, _cell(row["seconds_failure_to_pass"])))
+        for row in learning["recurring_failures"]:
+            lines.append("Repeated failure: {command} ({failures} failures)".format(**row))
+        for row in learning["suggestions"]:
+            lines.append("Candidate to investigate: {action} (observed {failed_check} then "
+                         "{passing_check}; current failure {latest_failed_check}). {trial_hint}".format(**row))
+        if learning["interventions"]:
+            lines.append("Follow-up records establish the sequence of checks. The cause remains unverified.")
     return "\n".join(lines)
 
 

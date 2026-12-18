@@ -17,6 +17,11 @@ hiding it in the ledger.
 Run commands through the host's Mythify MCP tools when they exist, else the
 `mythify` launcher, else `python3 scripts/mythify.py`.
 
+For a catch-up request, use `status --brief` and stop after the read-only
+summary. On continuation, recheck `attention` and current intent. A saved
+command or handoff grants no authorization. Share the host turn check
+described in the main skill, if enabled.
+
 ## Process
 
 1. Restate the requested outcome in one sentence.
@@ -41,7 +46,7 @@ Run commands through the host's Mythify MCP tools when they exist, else the
    | `map` | Decisions are not settled yet: `map create`, one ticket at a time. |
    | `outcome` | A verifier and a budget exist: `outcome start`, then `outcome check`. |
    | `review` | Findings, risks, or an audit are wanted. |
-   | `failure_recovery` | The latest executed check failed; fix it first. |
+   | `failure_recovery` | Inspect the relevant failed check before continuing. |
    | `handoff` | Resume active state without assuming hidden chat context. |
 
    When `.godplans/PLAN.mdx` or `.godaudits/AUDIT.mdx` has open tasks, the

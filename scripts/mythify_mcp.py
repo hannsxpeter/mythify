@@ -58,6 +58,9 @@ INTERNAL_ERROR = -32603
 TOOL_ALLOWLIST = (
     ("init",),
     ("status",),
+    ("attention",),
+    ("prompt", "next"),
+    ("verify", "gate"),
     ("report",),
     ("route",),
     ("campaign", "start"),
@@ -67,6 +70,7 @@ TOOL_ALLOWLIST = (
     ("campaign", "learn"),
     ("prompt", "campaign"),
     ("plan", "create"),
+    ("plan", "import"),
     ("plan", "add-step"),
     ("plan", "verify"),
     ("plan", "show"),

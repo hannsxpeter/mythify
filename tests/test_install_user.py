@@ -52,6 +52,51 @@ class TestUserInstaller(unittest.TestCase):
             timeout=300,
         )
 
+    def test_installer_helpers_ignore_caller_modules(self):
+        for module in ("secrets", "shlex"):
+            (self.tmp / (module + ".py")).write_text(
+                'raise RuntimeError("imported a project module")\n', encoding="utf-8",
+            )
+        install = self.run_cmd(
+            ["sh", str(INSTALLER), "--prefix", str(self.tmp / "prefix"), "--skip-skills"],
+            cwd=self.tmp, env=self.neutral_env(MYTHIFY_DIR=None),
+        )
+        self.assertEqual(install.returncode, 0, install.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "npm wrapper needs Node.js")  # check-tests: allow Python-only hosts
+    def test_npm_wrapper_uses_callers_project_for_install_and_commands(self):
+        package = self.tmp / "package"
+        project = self.tmp / "caller project"
+        project.mkdir()
+        (package / "bin").mkdir(parents=True)
+        wrapper = package / "bin" / "mythify.js"
+        shutil.copy2(REPO_ROOT / "bin" / "mythify.js", wrapper)
+        shutil.copy2(REPO_ROOT / "package.json", package)
+        (package / "scripts").symlink_to(REPO_ROOT / "scripts", target_is_directory=True)
+        env = self.neutral_env(MYTHIFY_DIR=None)
+        prefix = self.tmp / "prefix"
+        other = self.tmp / "other"
+        other.mkdir()
+        for arg, target in ((".", project), (str(other), other)):
+            install = self.run_cmd(
+                ["node", str(wrapper), "--project", arg, "--prefix", str(prefix), "--skip-skills"],
+                cwd=project, env=env,
+            )
+            self.assertEqual(install.returncode, 0, install.stderr)
+            self.assertTrue((target / ".mythify" / "memory.json").is_file())
+        self.assertTrue((prefix / "bin" / "mythify").is_file())
+        create = self.run_cmd(
+            ["node", str(wrapper), "plan", "create", "Caller plan", "--name", "caller"], cwd=project, env=env,
+        )
+        self.assertEqual(create.returncode, 0, create.stderr)
+        self.assertTrue((project / ".mythify" / "plans" / "caller.json").is_file())
+        env["MYTHIFY_DIR"] = "alternate"
+        override = self.run_cmd(["node", str(wrapper), "init"], cwd=project, env=env)
+        self.assertEqual(override.returncode, 0, override.stderr)
+        self.assertTrue((project / "alternate" / "memory.json").is_file())
+        self.assertFalse((package / "alternate").exists())
+        self.assertFalse((package / ".mythify").exists())
+
     def mcp_tool_names(self, launcher, cwd, env=None):
         """Handshake with an installed mythify-mcp launcher and list its tools."""
         requests = [

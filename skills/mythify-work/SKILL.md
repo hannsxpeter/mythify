@@ -28,7 +28,10 @@ Run commands through the host's Mythify MCP tools when they exist, else the
 
    Follow its route: `direct`, `plan`, `map`, `outcome`, `review`,
    `failure_recovery`, or `handoff`. For `failure_recovery`, fix the latest
-   failed check before anything else.
+   failed check relevant to the active step. For a summary, use
+   `status --brief` and stop there. On resume, inspect `attention` and the
+   current user request before acting. Share the main skill's host turn
+   check. Review authorization before running any stored command.
 3. For multi-step work, create or resume a plan whose steps carry a success
    criterion and, when possible, a `verify_command`, then mark the chat
    cursor:

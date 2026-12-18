@@ -144,7 +144,7 @@ install_skills_into() {
 # One Python helper owns every ownership-manifest and transaction rule, so the
 # launcher list, the owned-directory list, and the digest are written once.
 install_helper() {
-  "$python_bin" - "$@" <<'PY'
+  "$python_bin" -IB - "$@" <<'PY'
 import hashlib
 import json
 import os
@@ -528,7 +528,7 @@ PY
 write_exec_launcher() {
   launcher_path="$1"
   shift
-  "$python_bin" - "$launcher_path" "$@" <<'PY'
+  "$python_bin" -IB - "$launcher_path" "$@" <<'PY'
 import shlex
 import os
 import sys

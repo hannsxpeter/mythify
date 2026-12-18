@@ -122,10 +122,10 @@ A typed tool's name is the command path joined with `_`, with `-` turned into
 
 | Group | Typed tools |
 | :--- | :--- |
-| Orient | `init`, `status`, `report`, `route` |
-| Plans | `plan_create`, `plan_add_step`, `plan_verify`, `plan_show`, `step` |
+| Orient | `init`, `status`, `attention`, `prompt_next`, `report`, `route` |
+| Plans | `plan_import`, `plan_create`, `plan_add_step`, `plan_verify`, `plan_show`, `step` |
 | Campaigns | `campaign_start`, `campaign_status`, `campaign_prompt`, `campaign_advance`, `campaign_learn`, `prompt_campaign` |
-| Evidence | `verify_run`, `verify_claim`, `reflect` |
+| Evidence | `verify_gate`, `verify_run`, `verify_claim`, `reflect` |
 | Memory | `memory_set`, `memory_get`, `lesson_add`, `lesson_list` |
 | Outcome loops | `outcome_start`, `outcome_check`, `outcome_status`, `outcome_stop` |
 | Maps | `map_create`, `map_ticket`, `map_claim`, `map_resolve`, `map_show`, `map_promote` |
@@ -141,11 +141,22 @@ The escape-hatch tool `mythify` takes `{"args": [...]}`, the argument list you
 would type after `mythify`. It runs any command without a typed tool, for
 example `{"args": ["outcome", "run"]}` or `{"args": ["summary", "--json"]}`.
 It refuses `mcp`. These commands have no typed tool: `protocol check`,
-`history`, `summary`, `loop-fit`, `campaign watch`, the other `prompt` kinds, `plan import`,
+`history`, `summary`, `loop-fit`, `campaign watch`, the other `prompt` kinds, `lesson status`,
 `plan list`, `plan switch`, `plan archive`, `map list`, `map verify`,
 `map fog`, `map scope-out`, `outcome run`, `outcome results`,
 `review blast-radius`, `review prove`, `review show`, `lineage attach`,
 `lineage status`, `memory clear`, and `logs compact`.
+
+For catch-up, call `status` with `{"brief":true,"json":true}`. On continuation,
+call `attention` with `{"json":true}`. Both read the same plan and evidence.
+After reviewing a changed imported task, `plan_import` with
+`{"refresh":true,"step":1}` updates its local definition without executing it.
+Reopening a completed ordered import also needs the person's own approval in
+`human_input`. The host confirms the decision and checks authorization before
+running a command. `verify_gate` reports stale or
+missing evidence with exit 2. For incremental updates, `prompt_next` accepts
+`{"delta":true,"cursor":"session1","json":true}`. Use `reset:true` after
+losing context. See [continuation](guide.md#catch-up-and-continuation).
 
 ### Load the schema before you call
 

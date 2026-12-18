@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import sys
+import uuid
 from pathlib import Path
 
-from mythify_io import read_json, write_json_atomic
+from mythify_io import jsonl_file_lock, read_json, write_json_atomic
 
 WORKSPACE_DIR_NAME = ".mythify"
 MEMORY_CATEGORIES = ("fact", "decision", "discovery", "state")
 MEMORY_DEFAULT_CATEGORY = "fact"
+LESSON_STATUSES = ("proposed", "accepted", "disabled", "superseded")
 MEMORY_CLEAR_CLI_REFUSAL = (
     "[FAIL] Refusing to clear memory: pass KEY to remove a single entry, or "
     "--all to clear every entry."
@@ -82,30 +86,47 @@ def save_memory(state, memory):
 # Lesson store
 # ---------------------------------------------------------------------------
 
-def lesson_filename(title):
+def lesson_filename(title, lesson_id):
     base = slugify(title)[:50] or "lesson"
-    return base + "-" + now_stamp() + ".json"
+    return "{0}-{1}-{2}.json".format(base, now_stamp(), lesson_id)
 
 
-def write_lesson(directory, title, detail, tags):
+def write_lesson(directory, title, detail, tags, **metadata):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    record = {"title": title, "detail": detail, "tags": list(tags), "created": now_iso()}
-    path = directory / lesson_filename(title)
+    lesson_id = "l-" + uuid.uuid4().hex
+    record = {
+        "id": lesson_id, "title": title, "detail": detail, "tags": list(tags),
+        "created": now_iso(), "status": "proposed", **metadata,
+    }
+    path = directory / lesson_filename(title, lesson_id)
     write_json_atomic(path, record)
     return path
 
 
-def load_lessons(directory, scope_label):
-    items = []
+def _lesson_files(directory, scope_label):
     directory = Path(directory)
     if not directory.is_dir():
-        return items
+        return
     for path in sorted(directory.glob("*.json")):
-        record = read_json(path, None)
-        if isinstance(record, dict) and record.get("title") is not None:
-            items.append((scope_label, record))
-    return items
+        try:
+            if path.resolve() != directory.resolve() / path.name:
+                continue
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if not isinstance(record, dict) or record.get("title") is None:
+            continue
+        if not isinstance(record.get("id"), str):
+            identifier = "{0}/{1}".format(scope_label, path.name)
+            record["id"] = "l-" + hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:32]
+        if record.get("status") not in LESSON_STATUSES:
+            record["status"] = "proposed"
+        yield path, record
+
+
+def load_lessons(directory, scope_label):
+    return [(scope_label, record) for _, record in _lesson_files(directory, scope_label)]
 
 
 def cmd_memory_set(args, state):
@@ -184,18 +205,67 @@ def cmd_memory_clear(args, state):
     return 0
 
 
+def _check_acceptance(state, record):
+    from mythify_learning import check_lesson_evidence
+
+    if record["status"] == "accepted" and not any(
+        row["verified"] for row in check_lesson_evidence(state, record)
+    ):
+        raise ValueError("Accepting a lesson requires intact evidence from a passing executed check.")
+
+
 def cmd_lesson_add(args, state):
-    tags = []
-    if args.tags:
-        tags = [tag.strip() for tag in args.tags.split(",") if tag.strip()]
-    if args.global_scope:
-        directory = global_lessons_dir()
-        scope = "global"
-    else:
-        directory = state / "lessons"
-        scope = "project"
-    write_lesson(directory, args.title, args.detail, tags)
+    from mythify_learning import capture_lesson_evidence
+
+    tags = [tag.strip() for tag in (args.tags or "").split(",") if tag.strip()]
+    scope = "global" if args.global_scope else "project"
+    directory = global_lessons_dir() if args.global_scope else state / "lessons"
+    metadata = {
+        key: value for key, value in {
+            "original_words": args.original_words, "rule": args.rule,
+            "applicability": args.applicability, "plan": args.plan, "step_id": args.step,
+            "status": args.status,
+        }.items() if value is not None
+    }
+    try:
+        if args.global_scope and (args.plan is not None or args.step is not None or args.evidence):
+            raise ValueError("Global lessons cannot reference a project's plans, steps, or checks.")
+        evidence = capture_lesson_evidence(state, args.evidence, args.plan, args.step)
+        if evidence:
+            metadata["evidence"] = evidence
+        _check_acceptance(state, metadata)
+    except ValueError as exc:
+        fail("[FAIL] " + str(exc))
+        return 1
+    path = write_lesson(directory, args.title, args.detail, tags, **metadata)
     print("[OK] Lesson recorded ({0}): {1}".format(scope, args.title))
+    print("Lesson ID: " + "l-" + path.stem.rsplit("-l-", 1)[-1])
+    return 0
+
+
+def cmd_lesson_status(args, state):
+    """Update only the explicitly identified project lesson."""
+    from mythify_learning import capture_lesson_evidence
+
+    directory = state / "lessons"
+    try:
+        with jsonl_file_lock(directory):
+            matches = [(path, row) for path, row in _lesson_files(directory, "project") if row["id"] == args.id]
+            if len(matches) != 1:
+                raise ValueError("Expected one project lesson with ID {0}.".format(args.id))
+            path, record = matches[0]
+            if args.evidence:
+                record["evidence"] = capture_lesson_evidence(
+                    state, args.evidence, record.get("plan"), record.get("step_id"),
+                )
+            record["status"] = args.status
+            _check_acceptance(state, record)
+            record["updated"] = now_iso()
+            write_json_atomic(path, record)
+    except (ValueError, TimeoutError) as exc:
+        fail("[FAIL] " + str(exc))
+        return 1
+    print("[OK] Lesson {0} is {1}.".format(args.id, args.status))
     return 0
 
 
@@ -206,20 +276,27 @@ def cmd_lesson_list(args, state):
     if args.scope in ("global", "all"):
         items.extend(load_lessons(global_lessons_dir(), "global"))
     if args.tag:
-        items = [
-            (scope, record)
-            for scope, record in items
-            if args.tag in (record.get("tags") or [])
-        ]
+        items = [(scope, row) for scope, row in items if args.tag in (row.get("tags") or [])]
+    if args.status:
+        items = [(scope, row) for scope, row in items if row["status"] == args.status]
     items.sort(key=lambda item: str(item[1].get("created", "")))
+    if args.json_output:
+        print(json.dumps([{**row, "scope": scope} for scope, row in items], indent=2))
+        return 0
     if not items:
         print("No lessons recorded.")
         return 0
     print("[OK] Lessons ({0}):".format(len(items)))
-    for scope, record in items:
-        line = "  ({0}) {1}: {2}".format(scope, record.get("title"), record.get("detail"))
-        tags = record.get("tags") or []
+    for scope, row in items:
+        line = "  ({0}) {1}: {2}".format(scope, row.get("title"), row.get("detail"))
+        tags = row.get("tags") or []
         if tags:
             line += " [tags: {0}]".format(", ".join(tags))
+        line += " [{0}, {1}]".format(row["status"], row["id"])
+        if row.get("plan"):
+            line += " [plan: " + row["plan"]
+            if row.get("step_id") is not None:
+                line += "#{0}".format(row["step_id"])
+            line += "]"
         print(line)
     return 0

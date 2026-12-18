@@ -18,6 +18,7 @@ from mythify_review_cover import review_covers_current_source
 from mythify_runtime_helpers import now_iso
 
 RISK_GATE_VARIABLE = "MYTHIFY_RISK_GATE"
+RECOVERY_RISK_PATHS = "recovery_risk_paths"
 FALSE_ENV_VALUES = ("0", "false", "no", "off")
 STAMPED_KEYS = ("risk", "human_input", "risk_gate_waived")
 HUMAN_INPUT_HELP = (
@@ -66,6 +67,9 @@ def judge_path_risk(state, plan, step, human_input=None, environ=None, *, path_c
             state, step.get("started_commit"),
             whole_tree=bool(step.get("started_at")) and not step.get("started_commit"),
         )
+    recovery_paths = step.get(RECOVERY_RISK_PATHS) or []
+    if recovery_paths:
+        changed = sorted(set(changed or ()).union(recovery_paths))
     if changed is None:
         return verdict
     classified = classify_paths(changed)
@@ -88,7 +92,7 @@ def judge_path_risk(state, plan, step, human_input=None, environ=None, *, path_c
         missing.append("--human-input")
     shown = ", ".join(paths[:MESSAGE_PATHS]) + (
         " (+{0} more)".format(len(paths) - MESSAGE_PATHS) if len(paths) > MESSAGE_PATHS else "")
-    if risk_gate_waived(environ):
+    if not recovery_paths and risk_gate_waived(environ):
         verdict["waived"] = True
         verdict["messages"].append((
             "fail",
@@ -99,16 +103,18 @@ def judge_path_risk(state, plan, step, human_input=None, environ=None, *, path_c
         return verdict
     if not missing:
         return verdict
-    strict = bool(plan.get("strict_context"))
+    strict = bool(recovery_paths or plan.get("strict_context"))
     verdict["ok"] = not strict
     verdict["messages"].append((
         "fail",
-        "{0} High-risk paths changed in this step: {1}. Missing: {2}. Run an independent "
+        "{0} {5}: {1}. Missing: {2}. Run an independent "
         "review and record it (review round NAME --clean at the current source, or review "
         "blast-radius), then complete with: step {3} completed RESULT --human-input "
         "\"WHAT THE PERSON SAID\".{4}".format(
             "[FAIL]" if strict else "[WARN]", shown, " and ".join(missing), step.get("id"),
-            "" if not strict else " Set {0}=0 only when the user asks.".format(RISK_GATE_VARIABLE)),
+            "" if not strict or recovery_paths else " Set {0}=0 only when the user asks.".format(RISK_GATE_VARIABLE),
+            "High-risk paths require fresh approval after reopening" if recovery_paths
+            else "High-risk paths changed in this step"),
     ))
     return verdict
 
@@ -119,6 +125,8 @@ def stamp_completion_risk(step, risk, human_input):
         step.pop(key, None)
     if risk and risk.get("stamp"):
         step["risk"] = risk["stamp"]
+        if risk.get("ok") and not risk.get("waived"):
+            step.pop(RECOVERY_RISK_PATHS, None)
         if risk.get("waived"):
             step["risk_gate_waived"] = True
     if str(human_input or "").strip():

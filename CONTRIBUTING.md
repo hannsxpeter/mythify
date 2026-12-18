@@ -29,6 +29,17 @@ cd mythify
 python3 -m unittest discover -s tests -v
 ```
 
+## Checks
+
+When developing Mythify itself, use these commands from its source checkout.
+Other projects use their own checks.
+
+- **Fast** Run `python3 -m unittest discover -s tests -p test_attention.py -v`
+  or select the test file for the changed behavior.
+- **Full** Run `python3 scripts/lint.py` and
+  `python3 -m unittest discover -s tests -v`. The hygiene job in
+  `.github/workflows/ci.yml` also smoke-tests an isolated install and MCP.
+
 ## Tests
 
 Every behavior change ships with a test that fails without it. Put it next to

@@ -17,6 +17,7 @@ skipped so quoted evidence can never masquerade as a task.
 from __future__ import annotations
 
 import re
+import stat
 from pathlib import Path
 
 GODPLANS_DIR_NAME = ".godplans"
@@ -266,6 +267,9 @@ def parse_god_document(text):
             if field_match:
                 key = _FIELD_KEYS.get(field_match.group("name").strip().lower())
                 if key:
+                    if key in ("verify_command", "acceptance") and key in task:
+                        field_name = "success_criteria" if key == "acceptance" else key
+                        task.setdefault("ambiguous_fields", []).append(field_name)
                     task[key] = field_match.group("value").strip()
                     field = key
                 else:
@@ -310,7 +314,7 @@ def _digest_counter_drift(frontmatter, counts):
     return drift
 
 
-def load_god_artifact(path, kind):
+def load_god_artifact(path, kind, *, strict=False):
     """Parse one artifact file into a stable digest dict; never raises.
 
     Load failures (unreadable file, unrecognized content) return a digest with
@@ -320,16 +324,18 @@ def load_god_artifact(path, kind):
     """
     path = Path(path)
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except (OSError, UnicodeDecodeError) as error:
+        if strict and not stat.S_ISREG(path.stat().st_mode):
+            raise OSError("artifact is not a regular file")
+        text = path.read_text(encoding="utf-8", errors="strict" if strict else "replace")
+        parsed = parse_god_document(text)
+    except (OSError, UnicodeError, ValueError) as error:
         return {
             "kind": kind,
             "path": str(path),
-            "status": "unreadable",
+            "status": "missing" if strict and isinstance(error, FileNotFoundError) else "unreadable",
             "load_error": True,
             "detail": str(error),
         }
-    parsed = parse_god_document(text)
     frontmatter = parsed["frontmatter"]
     counts = parsed["counts"]
     expected_prefix = "GP-" if kind == "godplans" else "GA-"

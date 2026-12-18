@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.0] - 2026-12-18
+
+### Added
+
+- `status --brief` gives a read-only catch-up. `attention` identifies the
+  current task, evidence, blockers and next action. The CLI and MCP share
+  these checks. Hosts can request quiet turn checks with `attention --changes`
+  and incremental context with `prompt next --delta` using a named cursor.
+- Imported plans support explicit in-place refresh. Changing the current
+  acceptance criteria or verifier invalidates earlier evidence. Review the
+  updated task and confirm authorization before executing a saved check.
+- Scoped lessons can cite executed checks. Reflections link interventions to
+  failed checks. `report --metrics` shows subsequent results and recurring failures.
+
+### Changed
+
+- The README introduces Mythify with new lighthouse illustrations and a
+  runnable example that shows how failed and passing checks affect a step.
+- Catch-up requests stop after the summary. On continuation, check current
+  requirements and the relevant verifier before acting. Campaign watchers
+  now notice evidence changes while a step stays open.
+- A passing run on another step leaves a strict step's evidence unchanged.
+  A failure of the same verifier in any scope cancels that evidence. Only a
+  fresh pass on the original step restores it.
+- The compact `verify run` verdict now ends with its verification ID.
+- Imported steps require executed evidence even with the legacy waiver.
+  `verify gate` exits 2 for changed or unavailable requirements on completed
+  or active imports and the next step when idle. Reopening a completed
+  ordered import requires explicit human authorization and fresh checks.
+- The generated CLAUDE.md contains only the import line. Protocol checks
+  continue to recognize the previous generated pointer.
+
+### Fixed
+
+- The npm wrapper runs in the caller's directory. `--project .` initializes the
+  intended project and subsequent commands read its state.
+- Installer and uninstaller helpers run in isolated Python mode. They ignore
+  `PYTHONPATH` and avoid loading modules from the current directory.
+
 ## [7.2.1] - 2026-11-23
 
 Mythify 7.2.1 redraws the README as a pixel arcade.
@@ -2316,7 +2355,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.2.1...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.0...HEAD
+[7.3.0]: https://github.com/hannsxpeter/mythify/compare/v7.2.1...v7.3.0
 [7.2.1]: https://github.com/hannsxpeter/mythify/compare/v7.2.0...v7.2.1
 [7.2.0]: https://github.com/hannsxpeter/mythify/compare/v7.1.0...v7.2.0
 [7.1.0]: https://github.com/hannsxpeter/mythify/compare/v7.0.0...v7.1.0

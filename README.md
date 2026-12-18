@@ -1,128 +1,164 @@
-<p align="center">
-  <img src="assets/hero.svg" alt="Arcade title screen: MYTHIFY, prove done, npx @hxp-tools/mythify. A robot agent hits a ghost called the hallucination with an exit 0 beam." width="100%">
-</p>
+![Mythify. Plan the work. Check each step.](assets/hero.svg)
 
-<p align="center">
-  <a href="https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://www.npmjs.com/package/@hxp-tools/mythify"><img alt="npm" src="https://img.shields.io/npm/v/@hxp-tools/mythify.svg"></a>
-  <a href="CHANGELOG.md"><img alt="version" src="https://img.shields.io/badge/version-7.2.1-blue"></a>
-  <a href="skills/mythify/SKILL.md"><img alt="agent skills" src="https://img.shields.io/badge/Agent%20Skills-compatible-2f6fed"></a>
-  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-blue"></a>
-</p>
+# Mythify
 
-<h3 align="center">Prove done.</h3>
+Mythify is a local command-line tool for working with AI coding agents.
+It helps you turn a request into a plan, check the work against that plan,
+and keep a record of what passed, what failed and why you changed course.
 
-<p align="center"><em>Your agent says the tests pass. Mythify makes it run them.</em></p>
+Say you ask an agent to fix a parser. You can agree on the test up front,
+see the failure it reproduced, and check the result after the fix. If a
+different agent takes over tomorrow, it can read the same plan and test
+history from `.mythify/` in your project.
 
-Mythify is evidence for AI coding agents. A step closes only after a real
-command exits 0. Plans, checks, and lessons live in `.mythify/` on disk, so the
-next session opens where this one stopped. Sibling of
-[godpowers](https://github.com/hannsxpeter/godpowers),
-[godplans](https://github.com/hannsxpeter/godplans), and
-[godaudits](https://github.com/hannsxpeter/godaudits). Part of
-[`@hxp-tools`](https://www.npmjs.com/org/hxp-tools).
+**You choose the goal and the checks. Your agent does the work. Mythify
+runs the checks and records the evidence.** It works with any model and
+makes no model calls. The Python runtime uses only the standard library.
 
----
+[![CI](https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml/badge.svg)](https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/@hxp-tools/mythify.svg)](https://www.npmjs.com/package/@hxp-tools/mythify)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Insert coin
+## How the workflow fits together
+
+![Plan, act, verify and reflect. Correct the work and retry, or advance to the next step.](assets/bestiary.svg)
+
+1. **Choose the approach.** Ask `mythify route` for a recommendation.
+   For a small fix, one check may be enough. If a decision is still open,
+   use a map to record the options and get the person's answer.
+2. **Plan the work.** Create a plan or import one. Give each step a success
+   criterion and the command that will check it.
+3. **Act and verify.** Start a step, make the change and run the saved
+   command. Mythify records its output and exit code against that step.
+4. **Reflect and correct.** If the check fails, record what went wrong,
+   fix the cause and run it again. If the requirements changed, revisit
+   the plan before trusting the old result.
+5. **Review and advance.** Resolve findings and get any required human
+   approval. By default, you can close a step only with a result and matching
+   passing evidence. Then move to the next step.
+6. **Keep what you learned.** Save a decision or lesson, share the report,
+   or hand off unfinished work. The next session can start from the record.
+
+## Install
+
+From your project directory on a POSIX system, run this with Python 3.9+
+and Node.js 18+.
 
 ```bash
 npx @hxp-tools/mythify@latest --project .
-# or from source:
+```
+
+<details>
+<summary>Install from source without Node.js</summary>
+
+```bash
 git clone https://github.com/hannsxpeter/mythify.git
 cd mythify
 ./scripts/install_user.sh --project /path/to/your/project
 ```
 
-Needs Python 3.9+. Nothing else. The installer puts `mythify`, `mythify-mcp`,
-and `mythify-uninstall` in `~/.local/bin` and copies chat skills into the
-agent folders it finds. Copy `AGENTS.md` into your project root so the agent
-reads the protocol. Host-specific MCP paths live in [docs/mcp.md](docs/mcp.md).
+</details>
 
----
+The installer adds `mythify`, `mythify-mcp` and `mythify-uninstall` to
+`~/.local/bin`, installs skills for the agent hosts it detects, and initializes
+the project. Add `~/.local/bin` to your `PATH` if needed.
 
-## Your first battle
+You can work directly in the terminal, use [agent skills](skills/mythify/SKILL.md)
+or connect [MCP tools](docs/mcp.md). In a new chat, try a request like this.
 
-Every step is a fight against an unverified claim. Plan, act, and reflect set
-up the hit; only an exit code lands it.
+> Use Mythify to fix the failing parser test. Save the test command in the
+> plan, run it after the fix, and show me the result.
 
-<p align="center">
-  <img src="assets/battle.svg" alt="Battle screen. The agent uses plan, act, verify, reflect. Verify returns exit 1 and the claim holds; after a reflection, verify returns exit 0 and step 1 completes." width="100%">
-</p>
+For hosts that read project instructions, see [how to add the protocol](docs/start-here.md)
+without overwriting your existing rules.
+
+## Try a complete fix
+
+In this example a parser returns one empty field for an empty string.
+We want it to return an empty list and still handle ordinary input.
+Run the blocks in order in a POSIX shell. They work in a temporary directory.
+
+### 1. Set up the bug and the plan
 
 ```bash
-mythify plan create "Fix the failing parser test" \
-  --steps '[{"title":"Reproduce and fix","success_criteria":"parser tests pass","verify_command":"python3 -m unittest discover -s tests"}]'
+cd "$(mktemp -d)"
+mythify init
+cat > fields.py <<'PY'
+def parse(text):
+    return text.split(",")
+PY
+cat > test_fields.py <<'PY'
+import unittest
+from fields import parse
+
+class FieldsTest(unittest.TestCase):
+    def test_empty(self):
+        self.assertEqual(parse(""), [])
+
+    def test_pair(self):
+        self.assertEqual(parse("a,b"), ["a", "b"])
+PY
+mythify plan create "Fix empty input" \
+  --steps '[{"title":"Handle empty input","success_criteria":"Both parser tests pass","verify_command":"python3 -m unittest test_fields"}]'
 mythify step 1 in_progress
-# ... do the work ...
 mythify plan verify 1
-mythify step 1 completed "verify run exit 0: parser tests pass"
 ```
 
-The last line succeeds only because a real check passed first. A red run keeps
-the step open: `mythify reflect`, fix the cause, and verify again.
+The first check **should fail**. The test runner exits 1 because the parser
+returns `[""]`. Mythify reports `UNVERIFIED`, returns 2 and keeps the step open.
 
----
+![A failed check leaves the step open. A passing check lets you record the result and close it.](assets/battle.svg)
 
-## Bestiary
+### 2. Record the cause, fix the parser and verify again
 
-Six ways agents fake done, and the Mythify rule that beats each one.
+```bash
+mythify reflect --action "Ran both parser tests" --outcome failure \
+  --observation "Empty input produced one field" \
+  --root-cause "Splitting an empty string returns a list with one empty string" \
+  --next "Handle empty input before splitting"
+cat > fields.py <<'PY'
+def parse(text):
+    return text.split(",") if text else []
+PY
+mythify plan verify 1
+```
 
-<p align="center">
-  <img src="assets/bestiary.svg" alt="Bestiary of six monsters: the hallucination, the echo, the shrinking suite, the amnesiac, the mimic, and the hydra, each with the Mythify check that beats it." width="100%">
-</p>
+### 3. Review the result and finish
 
-| Monster | How it fakes done | Beaten by |
-|---|---|---|
-| The Hallucination | Says the tests pass without running them | `verify run`: a step closes on a recorded exit 0 |
-| The Echo | A check that cannot fail: `true`, `exit 0`, a bare `echo` | Mythify warns on no-op verifiers and `status` flags runs that checked nothing |
-| The Shrinking Suite | Goes green by running fewer tests | The test-count floor; zero tests is always refused |
-| The Amnesiac | Forgets the plan when the chat resets | `.mythify/` on disk; `mythify status` resumes |
-| The Mimic | Answers for the human | `--human-input` in the person's own words |
-| The Hydra | A review that never ends | Bounded rounds; round four needs `--rethink` |
+Both tests should pass. They cover empty input and a pair of fields.
+If you also need quoted commas or escaped characters, add tests for those
+cases before claiming support.
 
----
+```bash
+mythify step 1 completed "Both parser tests passed for empty input and a pair."
+mythify lesson add "Keep the empty-input test" "Splitting an empty string produces one field."
+mythify report --since start
+```
 
-## Trophy room
+## Choose the tools for your task
 
-Mythify keeps no score. These are milestones, and each one comes with the
-command that proves you earned it.
+| When you need to... | Use |
+| --- | --- |
+| Check a small change without a plan | `mythify verify run "python3 -m unittest"` |
+| Settle open questions before coding | `map create`, `map resolve`, then `map promote` |
+| Bring in existing tasks and their checks | `plan import` and [the planning guide](docs/guide.md) |
+| Retry a check with a time or attempt limit | `outcome start` and `outcome check` |
+| Track findings and resolutions | `review round`, `review finding` and `review resolve` |
+| Check for missing evidence from a hook | `verify gate` |
+| Remember a decision or a recurring mistake | `memory set` and `lesson add` |
+| Resume a plan across sessions | [Campaigns](docs/campaigns.md) and `prompt handoff` |
 
-| Trophy | Earn it | Proof |
-|---|---|---|
-| First Blood | Your first `verify run` exits 0 | `mythify status` |
-| Comeback | Red, `reflect`, then green on the same step | `mythify report --since start` |
-| Clean Clear | Every step of a plan closed on its own check | `mythify plan show` |
-| Lorekeeper | Record a surprise with `lesson add` | `mythify lesson list` |
-| Continue? | A new session resumes from `.mythify/` | `mythify status` |
-| Campaigner | Advance a plan through the strict gate | `mythify campaign status` |
+For a read-only catch-up, run `mythify status --brief`. When you're ready
+to continue, `mythify attention` shows the current task, evidence, blockers
+and recommended next action. Review saved commands before running them,
+especially when another person or tool supplied the plan.
 
----
+## Go further
 
-## What you get
+- [Start here](docs/start-here.md) walks through setup and a first real task.
+- [The guide](docs/guide.md) covers planning, checks, decisions, reviews and memory.
+- [Campaigns](docs/campaigns.md) keep longer projects moving across sessions.
+- [Trials](docs/trials.md) compare an instruction change with a baseline.
+- [Command reference](docs/commands.md) and [architecture](docs/architecture.md) explain the CLI and local files.
 
-| Piece | What it is |
-|---|---|
-| Plans and steps | Goals that close only on a matching `verify run` |
-| Checks and gate | Named project checks; `verify gate` for host hooks |
-| Maps | Decisions before plans; human answers stay human |
-| Reviews | Findings rounds and blast-radius safety cases |
-| Memory | Facts, decisions, and lessons that survive the chat |
-| MCP | The same commands as tools via `mythify-mcp` |
-
----
-
-## Learn more
-
-- [docs/start-here.md](docs/start-here.md): shortest path to a working loop
-- [docs/guide.md](docs/guide.md): plans, verification, maps, reviews, memory, routing
-- [docs/commands.md](docs/commands.md): every command and flag
-- [docs/mcp.md](docs/mcp.md): MCP setup for any host
-- [docs/campaigns.md](docs/campaigns.md): continue a plan across sessions
-- [docs/trials.md](docs/trials.md): compare a small instruction edit against a baseline
-- [docs/architecture.md](docs/architecture.md): state model and runtime
-- [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md)
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+[Changelog](CHANGELOG.md) / [Contributing](CONTRIBUTING.md) / [MIT license](LICENSE)

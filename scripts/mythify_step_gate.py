@@ -10,6 +10,7 @@ from pathlib import Path
 
 from mythify_campaign_scope import snapshot_provenance
 from mythify_checks import LITERAL_MARKER, NAME_PATTERN, load_checks, step_check, verifier_matches
+from mythify_import_guard import IMPORT_REVISION, import_failure, import_issue
 from mythify_evidence_guard import zero_test_output_reason
 from mythify_io import read_jsonl, read_jsonl_after_marker, read_jsonl_since
 from mythify_path_risk import judge_path_risk
@@ -324,7 +325,9 @@ def evaluate_step_evidence(
     """Judge whether STEP of PLAN has passing executed evidence.
 
     Returns a dict: ok (bool, False means refuse), satisfying (the latest
-    passing record, or None), messages (list of (level, text) in print order;
+    passing record, or None), failing (the latest relevant failed run or None),
+    diagnostic (a current-scope mismatch or superseded check run or None),
+    named_check_changed (bool), messages (list of (level, text) in print order;
     level is "fail" for lines meant for stderr), moved (staleness reason or
     None), strict_context (bool), test_drop (the baseline comparison when the
     satisfying run executed fewer tests, else None), zero_tests (why the
@@ -339,11 +342,18 @@ def evaluate_step_evidence(
     """
     step_id = step.get("id")
     strict_context = bool(plan.get("strict_context"))
-    result = {"ok": True, "satisfying": None, "messages": [], "moved": None,
+    result = {"ok": True, "satisfying": None, "failing": None, "diagnostic": None,
+              "messages": [], "moved": None, "named_check_changed": False,
               "strict_context": strict_context, "test_drop": None, "zero_tests": None,
               "partial_candidate": None, "partial_blocked": None,
               "partial_restored": None, "partial_message": None, "risk": None}
     messages = result["messages"]
+    result["import_issue"] = import_issue(plan, step, state=state)
+    if result["import_issue"]:
+        result["ok"] = False
+        messages.append(("fail", import_failure(result["import_issue"])))
+        return result
+    revision = step.get(IMPORT_REVISION)
     expected_command = str(step.get("verify_command") or "").strip()
     # An @NAME verifier is met by any run of that check: its expanded command
     # text can differ from run to run, so the record's check field decides.
@@ -363,11 +373,10 @@ def evaluate_step_evidence(
     )
     if records is None:
         records = read_jsonl_since(Path(state) / "verifications.jsonl", lower_bound)
-    # The latest run of each command since the step started decides it,
-    # whatever plan, step, ticket, review, or outcome the run is stamped
-    # to, so a pass followed by a failing run never completes on red. Only
-    # a passing run scoped to this step can satisfy the gate.
-    latest, scoped = {}, set()
+    # For strict steps, only a pass for this step supplies or restores evidence.
+    # A later failure of that command invalidates it in any scope. Keep the
+    # unfiltered latest runs for legacy behavior and mismatch diagnostics.
+    latest, strict_latest, scoped = {}, {}, set()
     for record in records:
         command = str(record.get("command") or "").strip()
         if expected_check:
@@ -376,8 +385,12 @@ def evaluate_step_evidence(
         else:
             wrong_command = bool(expected_command) and not verifier_matches(
                 expected_command, command, record.get("check"), step.get(LITERAL_MARKER) is True)
-        if record.get("kind") != "executed" or wrong_command or not timestamp_at_or_after(
+        if wrong_command or record.get("kind") != "executed" or not timestamp_at_or_after(
             record.get("timestamp", ""), lower_bound, True
+        ):
+            continue
+        if revision and record.get(IMPORT_REVISION) != revision and (
+            verification_record_has_explicit_step_context(record, slug, step_id)
         ):
             continue
         if expected_check and record.get("check_template") != current_template:
@@ -386,19 +399,26 @@ def evaluate_step_evidence(
             continue
         latest.pop(command, None)
         latest[command] = record
-        if (
-            verification_record_passed(record)
+        passed = verification_record_passed(record)
+        scoped_pass = (
+            passed
+            and (not revision or record.get(IMPORT_REVISION) == revision)
             and verification_record_counts_for_step(record, slug, step_id, strict_context)
             and timestamp_at_or_after(
                 record.get("timestamp", ""),
                 lower_bound,
                 verification_record_has_explicit_step_context(record, slug, step_id),
             )
-        ):
+        )
+        if scoped_pass:
             scoped.add(command)
+        if strict_context and (scoped_pass or not passed):
+            strict_latest.pop(command, None)
+            strict_latest[command] = record
+    eligible = strict_latest if strict_context else latest
     satisfying = [
         record
-        for command, record in latest.items()
+        for command, record in eligible.items()
         if command in scoped and verification_record_passed(record)
     ]
     if held:
@@ -411,12 +431,14 @@ def evaluate_step_evidence(
         result["ok"] = False
         messages.append(("fail", VERIFIED_EVIDENCE_MESSAGE))
         failing = [
-            record for command, record in latest.items()
-            if (command in scoped or expected_command)
+            record for command, record in eligible.items()
+            if (command in scoped or expected_command
+                or verification_record_has_explicit_step_context(record, slug, step_id))
             and not verification_record_passed(record)
         ]
         elsewhere = [r for r in latest.values() if verification_record_passed(r)]
         if failing:
+            result["failing"] = failing[-1]
             messages.append((
                 "fail",
                 "The latest run of '{0}' since this step started exited {1} "
@@ -428,6 +450,7 @@ def evaluate_step_evidence(
                 ),
             ))
         elif elsewhere:
+            result["diagnostic"] = elsewhere[-1]
             messages.append((
                 "fail",
                 "The passing run of '{0}' since this step started was recorded "
@@ -441,6 +464,8 @@ def evaluate_step_evidence(
                 ),
             ))
         if changed_runs:
+            result["named_check_changed"] = True
+            result["diagnostic"] = changed_runs[-1]
             messages.append((
                 "fail",
                 "The check {0} changed since the run{1}: runs of an earlier command do not "

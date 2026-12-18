@@ -30,7 +30,7 @@ Run commands through the host's Mythify MCP tools when they exist, else the
    Add `--reuse` to skip a run an identical passing run already proves. A
    named project check runs with `mythify verify check NAME`. `mythify verify
    gate` reads the ledger and exits 2 while an in-progress step lacks current
-   passing evidence.
+   passing evidence or a required import has changed or become unavailable.
 
 4. Report:
 

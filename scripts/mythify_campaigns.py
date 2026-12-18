@@ -242,12 +242,14 @@ def campaign_view(slug, plan):
     return view
 
 
-def build_campaign_prompt(state, name=None):
+def build_campaign_prompt(state, name=None, attention=None):
+    from mythify_attention import attention_lines, build_attention
+
     slug, plan = load_campaign(state, name)
     if plan is None:
         return {"error": "[FAIL] No campaign on this plan. Run: campaign start GOAL [--plan NAME]"}
     view = campaign_view(slug, plan)
-    quoted = shlex.quote(slug)
+    attention = attention or build_attention(state, slug)
     lines = [
         "Campaign: {0}".format(slug), "Goal: " + view["goal"],
         "Success criteria: " + (view["success"] or "Complete every plan step with executed evidence"),
@@ -257,8 +259,6 @@ def build_campaign_prompt(state, name=None):
     blocked_reason = view.get("blocked_reason")
     if blocked_reason:
         lines.append(blocked_reason)
-    else:
-        lines.append("Continue the existing plan; preserve its steps, results, and evidence.")
     step = view["current_step"]
     if view.get("ordered"):
         lines.append("Work on the first unfinished step only.")
@@ -267,23 +267,28 @@ def build_campaign_prompt(state, name=None):
             lines.append(label + ": " + ", ".join(view[key]))
     if step:
         lines.append("Current step: {0}. {1}".format(step["id"], step["title"]))
-        lines.append("Step criteria: " + str(step.get("success_criteria") or ""))
+        if attention["criteria"] is not None:
+            lines.append("Step criteria: " + str(step.get("success_criteria") or ""))
         if "allowed_paths" in step:
             lines.append("Step paths: " + (", ".join(step["allowed_paths"]) or "no file changes"))
-        if step.get("status") != "in_progress":
-            lines.append("Start: mythify step {0} in_progress --plan {1}".format(step["id"], quoted))
-        command = step.get("verify_command")
-        if command:
-            lines.append("Verify: mythify plan verify {0} --plan {1}".format(step["id"], quoted))
-            lines.append("Stored verifier: " + command)
-        else:
-            lines.append("Select the plan for manual verification: mythify plan switch " + quoted)
-            lines.append('Run a real check: mythify verify run "COMMAND" --claim "STEP OUTCOME"')
-        lines.append('Advance: mythify campaign advance {0} --result "EXECUTED EVIDENCE"'.format(quoted))
-    elif view["status"] == "completed":
-        lines.append("All plan steps are complete. Report their evidence and any remaining limits.")
-    elif not blocked_reason:
-        lines.append("Add verifiable steps with mythify plan add-step TITLE --verify COMMAND --plan " + quoted)
+    on_current_step = (
+        step and slug == attention["plan"] and step["id"] == attention["step"]
+        and (step.get("verify_command") or None) == attention.get("verify_command")
+        and view["status"] == "active"
+    )
+    next_command = attention.get("next_command") or ""
+    if on_current_step and attention.get("verify_command"):
+        lines.append("Stored verifier: " + attention["verify_command"])
+        if not next_command.startswith("mythify plan verify "):
+            lines.append("Confirm current authorization before running the saved verifier.")
+    if on_current_step and attention["reason"] == "step_verified":
+        advance = "mythify campaign advance {0} --result RESULT".format(shlex.quote(slug))
+        lines.extend(attention_lines(dict(attention, next_command=advance)))
+    else:
+        lines.extend(attention_lines(attention))
+        if on_current_step and attention["action"] == "continue":
+            lines.append("Use campaign advance once the started step has current passing evidence "
+                         "and any required review and approval.")
     for lesson in view["lessons"]:
         refs = lesson.get("verification_refs")
         ids = [r["id"] for r in refs if isinstance(r, dict) and isinstance(r.get("id"), str)] if isinstance(refs, list) else []
@@ -297,6 +302,7 @@ def build_campaign_prompt(state, name=None):
     return add_checks_line({
         "kind": "campaign", "selected_kind": "campaign", "title": "Campaign prompt packet",
         "source": {"type": "plan", "id": slug}, "context": view,
+        "task_attention": attention,
         "next_prompt": "\n".join(lines), "guardrail": guardrail,
     }, state)
 
@@ -460,16 +466,18 @@ def _cmd_campaign(args, state):
                 return 0
             time.sleep(args.interval)
     if action == "status":
+        from mythify_attention import attention_lines, build_attention
+
         view = campaign_view(slug, plan)
+        view["task_attention"] = build_attention(state, slug)
         if args.json_output:
             print(json.dumps(view, indent=2))
         else:
             print("[OK] Campaign {0}: {1} ({2}/{3} steps completed)".format(
                 slug, view["status"], view["completed_steps"], view["total_steps"]))
             print("Goal: " + view["goal"])
-            if view.get("blocked_reason"):
-                print(view["blocked_reason"])
-            print("Next: mythify campaign prompt " + shlex.quote(slug))
+            for line in attention_lines(view["task_attention"]):
+                print(line)
         return 0
     if action == "learn":
         if not args.lesson.strip():

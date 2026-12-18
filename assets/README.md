@@ -1,12 +1,15 @@
-# Brand assets
+# Mythify artwork
+
+The lighthouse marks the last verified point in a project. The chart shows
+how a check leads to a correction or the next step.
 
 | File | Use |
-|---|---|
-| `hero.svg` | README title screen |
-| `battle.svg` | The loop as a turn-based battle: plan, act, verify, reflect |
-| `bestiary.svg` | Six ways agents fake done, and what beats each one |
+| --- | --- |
+| `hero.svg` | Lighthouse and Mythify wordmark |
+| `battle.svg` | What a failed or passing check means for a step |
+| `bestiary.svg` | The plan, act, verify, reflect and correct loop |
 
-Pixel arcade palette: indigo board `#0D0B1E`, gold `#FFD23F` for titles, green
-`#3DF58A` for exit 0, red `#FF4D6D` for failure. Sprites are drawn with
-`shape-rendering="crispEdges"`, and text uses a documented fallback font stack,
-so GitHub and npm render the same image with no external fonts or requests.
+Keep the original filenames so previously published links still work. The
+art uses ink black `#0B0B0F`, off-white `#EAE8E4` and signal blue `#38B6FF`.
+Each SVG has a title, a description and local font fallbacks. The illustrations
+need no scripts, external images or font downloads.

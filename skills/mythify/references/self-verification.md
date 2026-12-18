@@ -12,8 +12,8 @@ verified. Executed beats attested, always.
 The command runs through the shell. Mythify records the exit code, duration,
 and output tails, then prints the verdict:
 
-    [OK] VERIFIED: <claim or command> (exit 0, 0.03s)
-    [FAIL] UNVERIFIED: <claim or command> (exit 2, 0.10s)
+    [OK] VERIFIED: <claim or command> (exit 0, 0.03s) Verification ID: <run ID>
+    [FAIL] UNVERIFIED: <claim or command> (exit 2, 0.10s) Verification ID: <run ID>
 
 An unverified verdict is followed by `--- stdout (tail) ---` and
 `--- stderr (tail) ---` blocks when those streams are non-empty, so the
@@ -47,15 +47,17 @@ payments, migrations, deploy files, and the like) needs a review that covers
 the current source (`review round NAME --clean` after an independent pass) and
 `--human-input TEXT`, the person's own words approving it. Ask the person; never
 write those words yourself. It warns by default and refuses on a campaign plan.
-`MYTHIFY_RISK_GATE=0` waives it only when the user asks.
+Use `MYTHIFY_RISK_GATE=0` only when the user asks. Reopened high-risk
+steps still need a covering review and fresh approval.
 
 Name a project check once and reuse the name: `verify check NAME --set
 COMMAND` stores it (`{files}` expands to the changed files), `verify check
 NAME` runs and records it, and a step's `verify_command` may be `@NAME`.
 
 `verify gate` is read-only. It runs nothing and exits 2 while an in-progress
-step lacks current passing evidence, so a host stop or pre-commit hook can
-call it.
+step lacks current passing evidence. Invalid imported requirements can
+also block the gate on completed, active or next steps. An imported step
+always requires executed evidence.
 
 Findings reviews are bounded: `review round NAME` per round, `review finding`
 per finding, `review resolve` to mark it fixed or dismissed (a dismissal needs
@@ -110,13 +112,16 @@ completion.
 
 ## Examples
 
-Prove a fix with the failing-then-passing pattern:
+The first check fails because the parser keeps leading and trailing spaces.
+The example shows the verdict lines from two runs.
 
-    verify run "python3 -m pytest tests/test_parser.py" --claim "parser tests pass"
-    [FAIL] UNVERIFIED: parser tests pass (exit 1, 2.41s)
-    ... fix the code ...
-    verify run "python3 -m pytest tests/test_parser.py" --claim "parser tests pass"
-    [OK] VERIFIED: parser tests pass (exit 0, 2.20s)
+    verify run "python3 -m unittest discover -s tests -p test_parser.py" --claim "parser tests pass"
+    [FAIL] UNVERIFIED: parser tests pass (exit 1, 0.07s, 2 tests) Verification ID: v-20261218075434-8f4f58302927
+
+After trimming the spaces, run the same check again.
+
+    verify run "python3 -m unittest discover -s tests -p test_parser.py" --claim "parser tests pass"
+    [OK] VERIFIED: parser tests pass (exit 0, 0.10s, 2 tests) Verification ID: v-20261218075435-224d931e412d
 
 Check an artifact exists and is well formed:
 

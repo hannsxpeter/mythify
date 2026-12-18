@@ -8,6 +8,7 @@ from mythify_campaigns import (
     CampaignPolicyError, CampaignScopeViolation, check_campaign_scope,
     first_unfinished_step, ordered_campaign,
 )
+from mythify_import_guard import completed_import_issue, import_issue
 from mythify_plans import active_pointer_path, find_plan_slug, load_plan, plan_path
 from mythify_review_cover import unreadable_reviews
 from mythify_step_gate import evaluate_step_evidence
@@ -88,10 +89,19 @@ def _plan_to_judge(state, plan_name):
     return slug, plan, None
 
 
+def _import_row(step, issue):
+    return {
+        "id": step.get("id"), "title": step.get("title"), "ok": False,
+        "reasons": [issue["message"]], "next": issue["next"], "import_issue": issue,
+    }
+
+
 def evaluate_gate(state, plan_name=None):
     """The gate verdict: {"ok", "plan", "steps": [{id, title, ok, reasons, next}]}.
 
-    Only in-progress steps are judged. With no active plan pointer nothing is
+    Evidence is judged for in-progress steps. Check completed imported
+    requirements, plus the next step's requirements when no step is open.
+    With no active plan pointer nothing is
     in flight. A plan that is named or pointed at but missing or unreadable
     adds an "error" key and a False "ok": the gate refuses rather than pass.
     """
@@ -100,7 +110,12 @@ def evaluate_gate(state, plan_name=None):
     if error:
         view["error"] = error
         return view
-    snapshot, changed = None, None
+    if plan:
+        completed, issue = completed_import_issue(plan, state=state)
+        if issue:
+            view["steps"].append(_import_row(completed, issue))
+            view["ok"] = False
+    snapshot, changed, current = None, None, None
     try:
         if plan is not None and ordered_campaign(plan):
             current = first_unfinished_step(plan)
@@ -112,11 +127,23 @@ def evaluate_gate(state, plan_name=None):
     except CampaignPolicyError as exc:
         view.update(ok=False, error=str(exc))
         return view
-    for step in (plan or {}).get("steps", []):
-        if step.get("status") != "in_progress":
-            continue
+    steps = (plan or {}).get("steps", [])
+    in_progress = [step for step in steps if step.get("status") == "in_progress"]
+    if not in_progress:
+        if current is None:
+            current = next((step for step in steps if step.get("status") in ("pending", "failed")), None)
+        issue = import_issue(plan, current, state=state) if current is not None else None
+        if issue:
+            view["steps"].append(_import_row(current, issue))
+            view["ok"] = False
+        return view
+    for step in in_progress:
         verdict = evaluate_step_evidence(
             state, slug, plan, step, scope_snapshot=snapshot, scope_paths=changed)
+        if verdict.get("import_issue"):
+            view["steps"].append(_import_row(step, verdict["import_issue"]))
+            view["ok"] = False
+            continue
         failure = _failure(verdict)
         row = {"id": step.get("id"), "title": step.get("title"), "ok": failure is None,
                "reasons": [], "next": ""}
@@ -141,8 +168,9 @@ def cmd_verify_gate(args, state):
     for row in view["steps"]:
         if row["ok"]:
             continue
-        sys.stderr.write("[FAIL] Unverified work in flight: plan {0} step {1} ({2}): {3}.\n".format(
-            view["plan"], row["id"], row["title"], row["reasons"][0]))
+        label = "Imported requirement" if row.get("import_issue") else "Unverified work in flight"
+        sys.stderr.write("[FAIL] {0}: plan {1} step {2} ({3}): {4}.\n".format(
+            label, view["plan"], row["id"], row["title"], row["reasons"][0].rstrip(".")))
         sys.stderr.write("Next: {0}\n".format(row["next"]))
     if args.json_output:
         print(json.dumps(view, indent=2))
@@ -164,9 +192,9 @@ def add_gate_parser(actions):
             "active (or named) plan with the same rules as step completed, "
             "including stale evidence, a test-count drop and a high-risk change "
             "under strict context. Also checks scoped campaign paths, even with "
-            "no step open. Never runs a verifier or writes state. "
-            "Exits 0 when scope holds and every in-progress step is verified, "
-            "2 for a scope violation or a step without acceptable evidence, "
+            "no step open. Checks completed imports and, when idle, the next imported step. "
+            "Never runs a verifier or writes state. Exits 0 when the checks pass, "
+            "2 for a scope violation, a changed or unavailable requirement or missing evidence, "
             "and 1 when the active or named plan or campaign scope cannot be inspected."
         ),
     )

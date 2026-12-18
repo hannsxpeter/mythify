@@ -50,6 +50,7 @@ from mythify_io import (  # noqa: E402
     append_jsonl,
     configure_durable_io,
     jsonl_append_anchor,
+    preserve_inputs,
     read_json,
     read_jsonl,
     read_jsonl_since,  # noqa: F401
@@ -90,7 +91,7 @@ from mythify_maps import (  # noqa: E402
     open_tickets,
 )
 from mythify_log_compaction import cmd_logs_compact  # noqa: E402
-from mythify_evidence_guard import noop_verifier_reason, run_disabled  # noqa: E402
+from mythify_evidence_guard import noop_verifier_reason  # noqa: E402
 from mythify_lineage import (  # noqa: E402
     capture_lineage,
     cmd_lineage_attach,
@@ -127,14 +128,11 @@ from mythify_reuse import (  # noqa: E402
 from mythify_checks import (  # noqa: E402
     LITERAL_MARKER,
     configure_checks,
-    step_check,
     verifier_matches,
     warn_undefined_check,
-    run_check,
 )
 from mythify_step_gate import (  # noqa: E402,F401
     apply_partial_verdict,
-    malformed_partial_message,
     FALSE_ENV_VALUES,
     SCOPED_RECORD_KEYS,
     STRICT_CONTEXT_NOTICE,
@@ -181,6 +179,13 @@ from mythify_router import (  # noqa: E402
     cmd_route,
     configure_prompt_router,
 )
+from mythify_import_guard import (  # noqa: E402
+    IMPORT_REVISION, completed_import_issue, import_failure, import_issue, imported_step,
+    verification_contract,
+)
+from mythify_plan_verification import (  # noqa: E402,F401
+    cmd_plan_verify, configure_plan_verification, prepare_plan_verification,
+)
 from mythify_plan_import import (  # noqa: E402
     cmd_plan_import as import_plan,
     configure_plan_import,
@@ -203,7 +208,7 @@ from mythify_views import (  # noqa: E402
 )
 
 WORKSPACE_DIR_NAME = ".mythify"
-VERSION = "7.2.1"
+VERSION = "7.3.0"
 configure_step_gate(VERSION)
 NO_WORKSPACE_MESSAGE = (
     "[FAIL] No .mythify workspace found. Run: mythify init"
@@ -429,13 +434,25 @@ def execute_recorded_verification(
     verification_id = "v-{0}-{1}".format(now_stamp(), uuid.uuid4().hex[:12])
     artifact_dir = state / "verification-artifacts" / verification_id
     admitted_source = scoped_verification_source(state, command, *ordered_target, candidate) if scoped else None
+    imported, issue = verification_contract(state, candidate)
+    revision = imported.get(IMPORT_REVISION) if imported else None
+    if candidate.get("_import_verify"):
+        if issue:
+            raise CampaignPolicyError(import_failure(issue).removeprefix("[FAIL] "))
+        if imported is None or candidate.get(IMPORT_REVISION) != revision:
+            raise CampaignPolicyError("Imported step requirements changed before verification could run.")
+    if revision and not issue:
+        candidate[IMPORT_REVISION] = revision
     original = None
     current = admitted_source
     if reuse:
         current = admitted_source or verification_source(state, command)
-        original, why = find_reusable_run(
-            read_jsonl(state / "verifications.jsonl"), command, current
-        )
+        records = read_jsonl(state / "verifications.jsonl")
+        original, why = find_reusable_run(records, command, current)
+        if original and imported and (issue or any(
+            original.get(field) != candidate.get(field) for field in ("plan", "step_id", IMPORT_REVISION)
+        )):
+            original, why = None, "the earlier run does not prove this imported step's current requirements"
         print(reuse_hit_message(original) if original else reuse_miss_message(why))
     if original:
         run = reused_run_fields(original)
@@ -498,12 +515,13 @@ def execute_recorded_verification(
     # active plan sets them, so no record can pass as pre-6.0 legacy evidence.
     record.update(null_step_context())
     record.update(extra or {})
-    if ordered_target is not None:
+    if ordered_target is None and context is None and imported is None:
+        candidate = verification_step_context(state, command, (extra or {}).get("check"))
+    if not issue:
         record.update({key: value for key, value in candidate.items() if not key.startswith("_")})
+    if ordered_target is not None:
         record_ordered_verification(state, record, candidate, attempt, admitted_source)
     else:
-        record.update(context if context is not None else verification_step_context(
-            state, command, (extra or {}).get("check")))
         append_chained_jsonl(state / "verifications.jsonl", record)
     return record
 
@@ -827,114 +845,6 @@ def open_step(state, step, ordered):
         step["verification_attempt"] = uuid.uuid4().hex
 
 
-def cmd_plan_verify(args, state):
-    """Run a step's own verify command and record the evidence scoped to it.
-
-    This is the executable half of the evidence spine: a step that carries a
-    verify_command can prove its own definition of done. On success the step's
-    strict-evidence gate is satisfied, so `step ID completed` will pass.
-    """
-    if run_disabled(os.environ):
-        fail(VERIFY_RUN_DISABLED_MESSAGE)
-        return 2
-    try:
-        step_id = int(args.id)
-    except ValueError:
-        fail("[FAIL] Invalid step id: {0}. Step ids are integers.".format(args.id))
-        return 1
-    with plan_transaction(state):
-        prepared = prepare_plan_verification(args, state, step_id)
-    if prepared is None:
-        return 1
-    command, context, check = prepared
-    claim = "step {0}: {1}".format(step_id, context.get("step_title", ""))
-    if check:
-        record, code = run_check(
-            state, check, claim, args.timeout, context, getattr(args, "reuse", False),
-            files=getattr(args, "files", None),
-        )
-        if record is None:
-            return code
-    else:
-        record = execute_recorded_verification(
-            state, command, claim, args.timeout, context, reuse=getattr(args, "reuse", False)
-        )
-    if record.get("campaign_refusal"):
-        fail("[FAIL] " + record["campaign_refusal"])
-        return 1
-    if record["verified"]:
-        print(
-            "[OK] VERIFIED step {0}: {1} (exit 0, {2:.2f}s)".format(
-                step_id, command, record["duration_seconds"]
-            )
-        )
-        print("Next: mythify step {0} completed \"verify run exit 0\"".format(step_id))
-        return 0
-    print(
-        "[FAIL] UNVERIFIED step {0}: {1} (exit {2}, {3:.2f}s)".format(
-            step_id, command, record["exit_code"], record["duration_seconds"]
-        )
-    )
-    if record["stdout_tail"]:
-        print("--- stdout (tail) ---")
-        print(record["stdout_tail"])
-    if record["stderr_tail"]:
-        print("--- stderr (tail) ---")
-        print(record["stderr_tail"])
-    return 2
-
-
-def prepare_plan_verification(args, state, step_id):
-    slug = target_plan_slug(state, args.plan)
-    if slug is None:
-        fail("[FAIL] No active plan. Create one with: plan create GOAL")
-        return None
-    plan = load_plan(state, slug)
-    if plan is None:
-        fail("[FAIL] Plan not found: {0}".format(slug))
-        return None
-    ordered = ordered_campaign(plan)
-    step = next((candidate for candidate in plan["steps"] if candidate.get("id") == step_id), None)
-    if step is None:
-        fail("[FAIL] Step {0} not found in plan {1}.".format(step_id, slug))
-        return None
-    problem = malformed_partial_message(step)
-    if problem:
-        # Fail closed before the step is opened or any verifier is dispatched.
-        fail(problem)
-        return None
-    if ordered:
-        require_ordered_step(plan, step)
-        check_campaign_scope(state, plan, None if step["status"] == "pending" else step)
-    command = (step.get("verify_command") or "").strip()
-    if not command:
-        fail(
-            "[FAIL] Step {0} has no verify_command. Add one with "
-            "plan add-step --verify, or run verify run manually.".format(step_id)
-        )
-        return None
-    check = step_check(step)
-    if getattr(args, "files", None) and check is None:
-        fail("[FAIL] --files only applies to a step whose verifier is a named check (@NAME); "
-             "step {0} stores a literal command. Nothing was run.".format(step_id))
-        return None
-    if step["status"] != "completed" and (not ordered or step["status"] != "in_progress"):
-        open_step(state, step, ordered)
-        step["status"] = "in_progress"
-        step["updated_at"] = now_iso()
-        plan["last_updated"] = step["updated_at"]
-        save_plan(state, slug, plan)
-    context = {
-        "plan": slug,
-        "step_id": step_id,
-        "step_title": step.get("title"),
-        "step_status": "in_progress",
-    }
-    if ordered:
-        context.update(_plan_verify=True, _attempt=step.get("verification_attempt"))
-    return command, context, check
-
-
 def cmd_plan_list(args, state):
     slugs = list_plan_slugs(state)
     active = get_active_slug(state)
@@ -1104,6 +1014,19 @@ def update_step(args, state):
     if human_input is not None and not human_input.strip():
         fail("[FAIL] --human-input needs the person's own words approving the change.")
         return 1
+    is_imported = imported_step(plan, step)
+    if args.status == "completed":
+        if is_imported and not strict_step_evidence_enabled():
+            fail("[WARN] Imported steps require executed evidence even with MYTHIFY_REQUIRE_VERIFIED_STEP=0.")
+        _completed, issue = completed_import_issue(plan, state=state)
+        if issue:
+            fail(import_failure(issue))
+            return 1
+    if is_imported and args.status in ("completed", "in_progress"):
+        issue = import_issue(plan, step, state=state)
+        if issue:
+            fail(import_failure(issue))
+            return 1
     ordered = ordered_campaign(plan)
     scoped_snapshot, scoped_changed = None, None
     if ordered:
@@ -1117,7 +1040,7 @@ def update_step(args, state):
         if args.status == "completed" and not strict_step_evidence_enabled():
             raise CampaignPolicyError("Ordered campaign completion requires strict evidence; unset MYTHIFY_REQUIRE_VERIFIED_STEP.")
     risk = None
-    if args.status == "completed" and strict_step_evidence_enabled():
+    if args.status == "completed" and (strict_step_evidence_enabled() or is_imported):
         verdict = evaluate_step_evidence(
             state, slug, plan, step, accept_drop, human_input,
             scope_snapshot=scoped_snapshot, scope_paths=scoped_changed)
@@ -1413,6 +1336,11 @@ configure_verification_commands(
     write_lesson_func=write_lesson,
 )
 
+configure_plan_verification(
+    fail=fail, open_step=open_step, execute=execute_recorded_verification,
+    disabled_message=VERIFY_RUN_DISABLED_MESSAGE,
+)
+
 configure_checks(
     execute_func=execute_recorded_verification,
     fail_func=fail,
@@ -1618,16 +1546,17 @@ def main(argv=None):
     parser = build_cli_parser(globals())
     args = parser.parse_args(argv)
     try:
-        if args.needs_state == "optional":
-            return args.handler(args, resolve_state_dir())
         if not args.needs_state:
             return args.handler(args, None)
-        read_only = args.needs_state == "readonly" or getattr(args, "metrics", False)
+        read_only = (args.needs_state in ("readonly", "optional") or getattr(args, "metrics", False)
+                     or args.command in ("prompt", "summary")
+                     or getattr(args, "campaign_command", None) in ("status", "prompt", "watch"))
         state = resolve_state_dir(create=not read_only)
-        if state is None:
+        if state is None and args.needs_state != "optional":
             fail(NO_WORKSPACE_MESSAGE)
             return 1
-        return args.handler(args, state)
+        with preserve_inputs(read_only):
+            return args.handler(args, state)
     except (UnsafePlanPath, PlanBusy, CampaignPolicyError) as exc:
         fail("[FAIL] " + str(exc))
         return 1

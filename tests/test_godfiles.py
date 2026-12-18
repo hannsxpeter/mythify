@@ -352,22 +352,23 @@ class TestPlanImportCli(unittest.TestCase):
 
     def test_strict_context_gate_end_to_end(self):
         self.init_with_artifacts(plan=True)
+        artifact = self.project / ".godplans" / "PLAN.mdx"
+        artifact.write_text(
+            artifact.read_text(encoding="utf-8").replace(
+                "npm run db:migrate && npm run db:check", "test -s fixture"),
+            encoding="utf-8",
+        )
+        (self.project / "fixture").write_text("sample data", encoding="utf-8")
         self.assertEqual(self.run_cli("plan", "import").returncode, 0)
         no_evidence = self.run_cli("step", "3", "completed", "prose only")
         self.assertEqual(no_evidence.returncode, 1)
         self.assertIn("strict step context", no_evidence.stderr)
-        run = self.run_cli("verify", "run", "true", "--claim", "context-free")
+        run = self.run_cli("verify", "run", "test -s fixture", "--claim", "context-free")
         self.assertEqual(run.returncode, 0, run.stderr)
         context_free = self.run_cli("step", "3", "completed", "verify run exit 0")
         self.assertEqual(context_free.returncode, 1)
         self.assertEqual(self.run_cli("step", "3", "in_progress").returncode, 0)
-        plan = self.load_plan_json("taskboard-godplans")
-        plan["steps"][2]["verify_command"] = "true"
-        (self.project / ".mythify" / "plans" / "taskboard-godplans.json").write_text(
-            json.dumps(plan, indent=2) + "\n",
-            encoding="utf-8",
-        )
-        scoped = self.run_cli("verify", "run", "true", "--claim", "GP-201 verify")
+        scoped = self.run_cli("verify", "run", "test -s fixture", "--claim", "GP-201 verify")
         self.assertEqual(scoped.returncode, 0, scoped.stderr)
         completed = self.run_cli("step", "3", "completed", "verify run exit 0: GP-201")
         self.assertEqual(completed.returncode, 0, completed.stderr)
