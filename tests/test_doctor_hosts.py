@@ -180,13 +180,26 @@ class HostDoctorTests(unittest.TestCase):
             "mcp": {"mythify": {"type": "local", "command": ["/nonexistent/private-path"]}},
         })
         python = self.write(self.bin / "python3", "#!/bin/sh\nexit 0\n", 0o700)
-        self.write_json(self.home / ".kimi-code/mcp.json", self.mcp(python, args=["/nonexistent/mythify.py", "mcp"]))
+        self.write_json(
+            self.project / ".agents" / "mcp_config.json",
+            self.mcp(python, args=["/nonexistent/mythify.py", "mcp"]),
+        )
         facts = self.run_doctor()
         self.assertIn(("mcp_stale_version", "warn", "Claude Code"), facts)
         self.assertIn(("mcp_state_invalid", "error", "Claude Code"), facts)
         self.assertIn(("mcp_executable_missing", "error", "OpenCode"), facts)
-        self.assertIn(("mcp_script_missing", "error", "Kimi Code"), facts)
+        self.assertIn(("mcp_script_missing", "error", "Antigravity"), facts)
         self.assertNotIn("private-path", repr(self.findings))
+
+    def test_retired_kimi_code_profile_ignores_command_and_both_config_scopes(self):
+        baseline = self.run_doctor()
+        self.write(self.bin / "kimi", "#!/bin/sh\nexit 0\n", 0o700)
+        for scope in (self.home, self.project):
+            self.write_json(scope / ".kimi-code" / "mcp.json", self.mcp("/nonexistent/retired-launcher"))
+
+        facts = self.run_doctor()
+        self.assertEqual(facts, baseline)
+        self.assertFalse(any(host == "Kimi Code" for _, _, host in facts))
 
     def test_toml_fallback_only_warns_for_the_mythify_table(self):
         self.assertFalse(doctor.indicates_mythify(b"[\nmcp_servers.mythify]", ".toml"))

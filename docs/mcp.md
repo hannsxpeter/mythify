@@ -83,7 +83,7 @@ host's own documentation.
 | Grok Build (Cursor) | Desktop uses `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (user). Terminal uses `.grok/config.toml` (project) or `~/.grok/config.toml` (user). | [Desktop JSON and terminal TOML](#agents-window-and-terminal-ui) |
 | T3 Code | **Settings > Tools** with the project selected, or `projectSettingsOverrides` in the environment settings file | [Project-scoped JSON](#t3-code-project-setup) |
 | Antigravity (`agy`) | `.agents/mcp_config.json` (project), `~/.gemini/config/mcp_config.json`, or `~/.gemini/antigravity-cli/mcp_config.json` | JSON, `mcpServers` |
-| Kimi Code | `.kimi-code/mcp.json` (project) or `~/.kimi-code/mcp.json` (user) | JSON |
+| OpenCode | `opencode.json` or `opencode.jsonc` in the project root, its `.opencode` directory, or `$XDG_CONFIG_HOME/opencode/` (defaults to `~/.config/opencode/`) | JSON or JSONC, `mcp` |
 
 Two of these hosts have a registration command that writes the file for you:
 
@@ -170,10 +170,9 @@ terminal or ask the thread's agent to run it from that checkout.
 
 Run [`mythify doctor --probe`](guide.md#check-an-installation) to check
 local host settings and test the current server in a temporary workspace.
-The scan also covers OpenCode JSON and JSONC settings. For T3 Code, it
-matches overrides by project path or an explicit `MYTHIFY_DIR` and skips
-unrelated overrides. To test the installed launcher with your actual
-project, use the command below.
+For T3 Code, the scan matches overrides by project path or an explicit
+`MYTHIFY_DIR` and skips unrelated overrides. To test the installed launcher
+with your actual project, use the command below.
 
 The server answers each request line and exits when stdin closes:
 
