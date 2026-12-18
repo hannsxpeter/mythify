@@ -147,10 +147,13 @@ rule.
 
 The file names `CLAUDE.md` and `.cursorrules` and the MIT attribution URLs
 for the adapted prose rules and blast-radius workflow are allowed
-everywhere. `docs/mcp.md` and `scripts/install_user.sh` sit outside the
-vendor scope to describe host setup. During review, keep vendor names in
-those files limited to host setup. Model-specific features belong in the host.
-The model and routing denylists still apply to both files. In `docs/mcp.md`,
+everywhere. `docs/mcp.md`, `scripts/install_user.sh` and the diagnostic
+catalog `scripts/host_paths.json` sit outside the vendor scope to describe
+host setup. Keep the catalog in sync with the host guide and limit it to
+discovery and configuration data. Model-specific features belong in the host.
+The model and routing denylists still apply to all three files. The catalog
+allows only the exact quoted host literals in `PATH_ALLOWED_TOKENS` when
+a label, executable or path overlaps a model name. In `docs/mcp.md`,
 lint permits the exact host label at the start of its setup table row,
 including the table delimiters, and the configuration paths listed in
 `PATH_ALLOWED_TOKENS`.

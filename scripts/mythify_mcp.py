@@ -8,8 +8,8 @@ for the commands in TOOL_ALLOWLIST; the `mythify` tool runs any other CLI
 command by argument list, except `mcp` itself.
 
 Tool results carry the command's stdout, then its stderr when non-empty, then
-a final `exit_code: N` line. Exit 2 is an unverified verdict and is a
-valid result; every other nonzero exit (1 refusal, 64 usage error, 124
+a final `exit_code: N` line. Exit 2 is a verification or diagnostic result.
+Every other nonzero exit (1 refusal, 64 usage error, 124
 timeout) sets isError.
 """
 
@@ -58,6 +58,7 @@ INTERNAL_ERROR = -32603
 TOOL_ALLOWLIST = (
     ("init",),
     ("status",),
+    ("doctor",),
     ("attention",),
     ("prompt", "next"),
     ("verify", "gate"),
@@ -98,8 +99,7 @@ INSTRUCTIONS = (
     "Mythify records evidence for agent work in the project's .mythify "
     "directory. Each tool runs one Mythify CLI command in the project root and "
     "returns its output followed by an exit_code line. Exit 0 is success. Exit "
-    "2 is an unverified verdict (a check failed, or MYTHIFY_DISABLE_RUN blocked "
-    "it), not a tool error. Exit 1 is a refusal "
+    "2 is a diagnostic or verification verdict. Exit 1 is a refusal "
     "or failure; exit 64 is a usage error. Run verify_run before any "
     "completion claim: step with status completed is refused until a passing "
     "verify run is recorded since the step started. map_resolve on a "
@@ -469,7 +469,7 @@ def call_timeout():
 
 
 def is_error_exit(code):
-    """Exit 0 and exit 2 (unverified verdict) are results; all else is an error.
+    """Exit 0 and exit 2 are results. All other codes signal errors.
 
     The CLI reports usage errors with exit 64, so exit 2 never needs a stderr
     heuristic to tell a verdict from a usage error.
@@ -677,9 +677,16 @@ class McpServer:
         if env.get("MYTHIFY_DIR"):
             env["MYTHIFY_DIR"] = str(Path(env["MYTHIFY_DIR"]).expanduser().resolve())
         env.setdefault("PYTHONIOENCODING", "utf-8")
+        python = [sys.executable]
+        if sys.flags.isolated:
+            python.append("-I")
+        if sys.flags.no_site:
+            python.append("-S")
+        if sys.flags.dont_write_bytecode or argv[:1] == ["doctor"]:
+            python.append("-B")
         try:
             process = subprocess.Popen(
-                [sys.executable, str(CLI_PATH)] + argv,
+                python + [str(CLI_PATH)] + argv,
                 cwd=str(root),
                 env=env,
                 stdin=subprocess.DEVNULL,

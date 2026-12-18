@@ -348,13 +348,39 @@ def rollback_transaction(backup_root):
             pass
 
 
-def write_manifest(install_root, prefix, roots_text, names):
+def file_inventory(base, paths):
+    return {
+        path.relative_to(base).as_posix(): digest(path)
+        for path in paths if not path.is_symlink() and path.is_file()
+    }
+
+
+def write_manifest(install_root, prefix, roots_text, names, repo_root):
     install_root = Path(install_root).resolve()
     prefix = Path(prefix).resolve()
     skill_names = names.split()
     roots = unique(str(Path(root).resolve()) for root in split_roots(roots_text))
     files = launcher_files(prefix)
     directories = owned_directories(install_root, roots, skill_names)
+    cli = install_root / "cli"
+    runtime_files = file_inventory(cli, [
+        *(cli / "scripts").glob("mythify*.py"),
+        cli / "scripts" / "install_user.sh",
+        cli / "scripts" / "host_paths.json",
+        *(cli / "protocol").glob("*.md"),
+        *(cli / "protocol").glob("*.json"),
+    ])
+    skill_files = {}
+    if roots:
+        skills = Path(repo_root) / "skills"
+        skill_paths = [skills / name / "SKILL.md" for name in skill_names]
+        for name in skill_names:
+            references = skills / name / "references"
+            skill_paths.extend(
+                path for path in references.glob("*.md*")
+                if re.fullmatch(r"[a-z0-9_-]+\.mdx?", path.name)
+            )
+        skill_files = file_inventory(skills, skill_paths)
     token = secrets.token_hex(16)
     for directory in directories:
         (directory / MARKER_NAME).write_text(token + "\n", encoding="utf-8")
@@ -369,6 +395,8 @@ def write_manifest(install_root, prefix, roots_text, names):
         },
         "files": {str(path.resolve()): digest(path) for path in files},
         "directories": [str(path.resolve()) for path in directories],
+        "runtime_files": runtime_files,
+        "skill_files": skill_files,
     }
     atomic_write(
         install_root / MANIFEST_NAME,
@@ -559,6 +587,7 @@ install_cli_runtime() {
   mkdir -p "$cli_stage/scripts"
   cp "$repo_root/scripts/mythify.py" "$cli_stage/scripts/mythify.py"
   cp "$repo_root/scripts/install_user.sh" "$cli_stage/scripts/install_user.sh"
+  cp "$repo_root/scripts/host_paths.json" "$cli_stage/scripts/host_paths.json"
   for module in "$repo_root"/scripts/mythify_*.py; do
     [ -f "$module" ] || continue
     cp "$module" "$cli_stage/scripts/$(basename "$module")"
@@ -855,7 +884,7 @@ if [ "$skip_skills" -eq 0 ]; then
   for_each_skills_root install_skills_into
 fi
 
-install_helper manifest "$install_root" "$prefix" "$skills_roots" "$mythify_skill_names"
+install_helper manifest "$install_root" "$prefix" "$skills_roots" "$mythify_skill_names" "$repo_root"
 
 commit_install_transaction
 

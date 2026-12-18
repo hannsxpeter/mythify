@@ -48,6 +48,7 @@ ${c('bold', 'Install')}
   npx @hxp-tools/mythify@latest --uninstall
 
 ${c('bold', 'Run the CLI from the package')}
+  npx @hxp-tools/mythify@latest doctor
   npx @hxp-tools/mythify@latest status
   npx @hxp-tools/mythify@latest plan create "GOAL" --steps '...'
 
@@ -76,10 +77,67 @@ function wantsInstall(args) {
   });
 }
 
-function run(command, args) {
+function npxPrefixLength(entries, npmExec, launcherDir, npxBin) {
+  const isLauncher = (entry) => entry === launcherDir || entry === npxBin;
+  const offset = isLauncher(entries[0]) ? 1 : 0;
+  if (!npmExec || !path.isAbsolute(npmExec) || path.basename(npmExec) !== 'npm-cli.js'
+      || path.basename(path.dirname(npmExec)) !== 'bin') {
+    return offset;
+  }
+
+  // npm's script runner prepends each ancestor's node_modules/.bin and its
+  // own node-gyp-bin. Match the whole prefix before removing any of these.
+  const prefix = [];
+  let directory = process.cwd();
+  while (true) {
+    prefix.push(path.join(directory, 'node_modules', '.bin'));
+    const parent = path.dirname(directory);
+    if (parent === directory) {
+      break;
+    }
+    directory = parent;
+  }
+  const npmRoot = path.dirname(path.dirname(npmExec));
+  prefix.push(path.join(npmRoot, 'node_modules', '@npmcli', 'run-script', 'lib', 'node-gyp-bin'));
+  // Older npm versions place the cache directory after the script runner's prefix.
+  if (prefix.every((entry, index) => entry === entries[offset + index])
+      && (offset || isLauncher(entries[prefix.length]))) {
+    return prefix.length + 1;
+  }
+  return offset;
+}
+
+function doctorEnv(launcher) {
+  const env = process.env;
+  const nodeModules = path.resolve(ROOT, '..', '..');
+  const npxInstall = path.dirname(nodeModules);
+  const launcherDir = path.dirname(path.resolve(launcher));
+  if (!env.PATH || path.basename(nodeModules) !== 'node_modules'
+      || path.basename(path.dirname(npxInstall)) !== '_npx'
+      || !/^[a-f0-9]{16}$/.test(path.basename(npxInstall))
+      || path.basename(launcherDir) !== '.bin' || path.basename(launcher) !== 'mythify') {
+    return env;
+  }
+
+  try {
+    if (fs.realpathSync(path.dirname(launcherDir)) !== nodeModules
+        || !fs.lstatSync(launcherDir).isDirectory()
+        || fs.realpathSync(launcher) !== __filename) {
+      return env;
+    }
+  } catch {
+    return env;
+  }
+
+  const entries = env.PATH.split(path.delimiter);
+  const prefix = npxPrefixLength(entries, env.npm_execpath, launcherDir, path.join(nodeModules, '.bin'));
+  return prefix ? { ...env, PATH: entries.slice(prefix).join(path.delimiter) } : env;
+}
+
+function run(command, args, env = process.env) {
   const result = spawnSync(command, args, {
     stdio: 'inherit',
-    env: process.env,
+    env,
   });
   if (result.error) {
     console.error(c('red', String(result.error.message || result.error)));
@@ -88,8 +146,19 @@ function run(command, args) {
   return result.status == null ? 1 : result.status;
 }
 
+function runCli(args, pythonFlags = [], env = process.env) {
+  if (!fs.existsSync(CLI)) {
+    console.error(c('red', 'scripts/mythify.py missing from package.'));
+    return 2;
+  }
+  return run('python3', pythonFlags.concat(CLI, args), env);
+}
+
 function main(argv) {
   const args = argv.slice(2);
+  if (args[0] === 'doctor') {
+    return runCli(args, ['-B'], doctorEnv(argv[1]));
+  }
   if (args.includes('--help') || args.includes('-h')) {
     usage();
     return 0;
@@ -126,11 +195,7 @@ function main(argv) {
     return code;
   }
 
-  if (!fs.existsSync(CLI)) {
-    console.error(c('red', 'scripts/mythify.py missing from package.'));
-    return 2;
-  }
-  return run('python3', [CLI].concat(args));
+  return runCli(args);
 }
 
 process.exitCode = main(process.argv);

@@ -58,7 +58,7 @@ def build_parser(symbols):
             "\n"
             "Advanced surfaces:\n"
             "  history, summary, loop-fit, memory, lesson, logs, reflect, review, lineage,\n"
-            "  protocol, init, mcp\n"
+            "  protocol, init, doctor, mcp\n"
             "\n"
             "Strict evidence mode:\n"
             "  completed steps require a passing verify run by default\n"
@@ -80,6 +80,20 @@ def build_parser(symbols):
         ),
     )
     p.set_defaults(handler=cmd_init, needs_state=False)
+
+    p = sub.add_parser(
+        "doctor",
+        help="Check the local Mythify installation and host integrations.",
+        description=(
+            "Check the local Mythify installation, workspace, and host integrations "
+            "without changing them. Exit 2 for errors, or for warnings with --strict."
+        ),
+        allow_abbrev=False,
+    )
+    p.add_argument("--json", dest="json_output", action="store_true", help="Print a JSON report.")
+    p.add_argument("--strict", action="store_true", help="Exit 2 when any check warns.")
+    p.add_argument("--probe", action="store_true", help="Test this release's MCP server in a temporary workspace.")
+    p.set_defaults(handler=lambda args, _state: run_doctor(args, VERSION), needs_state=False)
 
     protocol = sub.add_parser(
         "protocol",
@@ -841,3 +855,9 @@ def build_parser(symbols):
     p.set_defaults(handler=lambda _args, _state: serve_mcp(parser, VERSION), needs_state=False)
 
     return parser
+
+
+def run_doctor(args, version):
+    from mythify_doctor import run
+
+    return run(args, version)

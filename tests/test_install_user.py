@@ -167,6 +167,60 @@ class TestUserInstaller(unittest.TestCase):
                         snapshot[(label, path.relative_to(root).as_posix())] = path.read_bytes()
         return snapshot
 
+    def test_installed_doctor_checks_uninitialized_project_without_repairing_drift(self):
+        archive = self.build_cli_artifact(self.tmp / "artifact")
+        extracted = self.tmp / "standalone"
+        shutil.unpack_archive(str(archive), str(extracted))
+        installer = next(extracted.iterdir()) / "scripts" / "install_user.sh"
+        project = self.tmp / "new project"
+        project.mkdir()
+        prefix = self.tmp / "custom prefix"
+        skills = self.tmp / "custom skills"
+        env = self.neutral_env(
+            MYTHIFY_DIR=None, XDG_CONFIG_HOME=str(self.tmp / "config"), APPDATA=None,
+            PATH=str(prefix / "bin") + os.pathsep + os.environ["PATH"],
+        )
+        install = self.run_cmd(
+            ["sh", str(installer), "--prefix", str(prefix), "--skills-root", str(skills)],
+            cwd=project, env=env,
+        )
+        self.assertEqual(install.returncode, 0, install.stderr)
+        extracted.rename(self.tmp / "moved after install")
+        env["PYTHONDONTWRITEBYTECODE"] = None
+        env["PYTHONPYCACHEPREFIX"] = None
+        data = Path(env["XDG_DATA_HOME"])
+        watched = [("data", data), ("install", prefix), ("skills", skills), ("project", project)]
+
+        def diagnose(exit_code, *flags):
+            before = self.snapshot_paths(watched)
+            run = self.run_cmd(["mythify", "doctor", "--json", *flags], cwd=project, env=env)
+            self.assertEqual(run.returncode, exit_code, run.stderr + run.stdout)
+            self.assertEqual(before, self.snapshot_paths(watched))
+            self.assertFalse((project / ".mythify").exists())
+            return json.loads(run.stdout)
+
+        clean = diagnose(0, "--strict", "--probe")
+        self.assertEqual(clean["status"], "ok")
+        self.assertIn(("mcp.probe", "ok"), [(c["code"], c["status"]) for c in clean["checks"]])
+        self.assertEqual({c["host"] for c in clean["checks"] if "host" in c}, {
+            row["name"] for row in json.loads((REPO_ROOT / "scripts" / "host_paths.json").read_text())["hosts"]
+        })
+        (skills / "mythify" / "SKILL.md").write_text("local edit\n", encoding="utf-8")
+        (data / "mythify" / "3.0.1" / "mcp-server").mkdir(parents=True)
+        (data / "mythify" / "100.0.0").mkdir()
+        self.assertEqual(diagnose(0)["status"], "warn")
+        warnings = [c for c in diagnose(2, "--strict")["checks"] if c["status"] == "warn"]
+        self.assertEqual(sorted(c["code"] for c in warnings), ["older_install", "skill_drift"])
+        self.assertEqual(next(c["subject"] for c in warnings if c["code"] == "older_install"),
+                         str((data / "mythify" / "3.0.1").resolve()))
+        (project / ".mcp.json").write_text(json.dumps({"mcpServers": {"mythify": {
+            "command": str(prefix / "missing"), "env": {"SECRET": "sentinel-private-value"}
+        }}}), encoding="utf-8")
+        broken = diagnose(2)
+        self.assertNotIn("sentinel-private-value", json.dumps(broken))
+        self.assertEqual([c["code"] for c in broken["checks"] if c["status"] == "error"],
+                         ["mcp_executable_missing"])
+
     def test_cli_artifact_is_reproducible_and_complete(self):
         first = self.build_cli_artifact(self.tmp / "artifact-one")
         second = self.build_cli_artifact(self.tmp / "artifact-two")
@@ -190,6 +244,10 @@ class TestUserInstaller(unittest.TestCase):
             root + "/scripts/install_user.sh",
             root + "/scripts/mythify.py",
             root + "/scripts/mythify_mcp.py",
+            root + "/scripts/host_paths.json",
+            root + "/scripts/mythify_doctor.py",
+            root + "/scripts/mythify_doctor_hosts.py",
+            root + "/scripts/mythify_doctor_runtime.py",
             root + "/scripts/check_prose_quality.py",
             root + "/scripts/mythify_classification.py",
             root + "/protocol/PROTOCOL.md",

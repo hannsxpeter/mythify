@@ -418,6 +418,16 @@ ALLOWED_TOKENS = (
 )
 # Host setup labels and paths that also match model names.
 PATH_ALLOWED_TOKENS = {
+    "scripts/host_paths.json": tuple(
+        re.compile(re.escape(json.dumps(token))) for token in (
+            "Grok Build (Cursor)", "grok", "~/.grok", "/Applications/Grok Build.app",
+            "~/.grok/config.toml", "{project}/.grok/config.toml", "~/.grok/skills",
+            "Gemini CLI", "gemini", "~/.gemini/settings.json", "~/.gemini/GEMINI.md",
+            "{project}/.gemini/settings.json", "~/.gemini/antigravity", "~/.gemini/antigravity-cli",
+            "~/.gemini/antigravity/skills", "~/.gemini/config/mcp_config.json",
+            "~/.gemini/antigravity-cli/mcp_config.json",
+        )
+    ),
     "docs/mcp.md": (
         re.compile(r"~/\.gemini/[\w./-]*"),
         re.compile(r"^\| Grok Build \(Cursor\) \|"),
@@ -582,6 +592,15 @@ def package_json_declares_deps(text):
     return False
 
 
+def optional_toml_imports(path, tree):
+    """Only allow the doctor's guarded import on interpreters with tomllib."""
+    if path != "scripts/mythify_doctor_hosts.py":
+        return set()
+    guard = ast.parse("try:\n    import tomllib\nexcept ImportError:\n    tomllib = None").body[0]
+    return {node.body[0].lineno for node in tree.body
+            if isinstance(node, ast.Try) and ast.dump(node) == ast.dump(guard)}
+
+
 def check_dependencies(root, files):
     findings = []
     for path in files:
@@ -622,7 +641,10 @@ def check_dependencies(root, files):
         except SyntaxError as exc:
             findings.append(Finding(path, exc.lineno or 1, "dependencies", "cannot parse: {0}".format(exc.msg)))
             continue
+        optional_toml = optional_toml_imports(path, tree)
         for number, module in import_roots(tree):
+            if module == "tomllib" and number in optional_toml:
+                continue
             if module not in STDLIB_MODULES and module not in local:
                 findings.append(Finding(
                     path, number, "dependencies",

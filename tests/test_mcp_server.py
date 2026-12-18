@@ -420,6 +420,12 @@ class TestToolList(McpServerCase):
         # start has no visibility knob.
         self.assertEqual(sorted(by_name["route"]["properties"]), ["json", "task"])
         self.assertNotIn("visibility", by_name["outcome_start"]["properties"])
+        doctor = by_name["doctor"]
+        self.assertNotIn("required", doctor)
+        self.assertEqual(
+            {key: prop["type"] for key, prop in doctor["properties"].items()},
+            {"json": "boolean", "probe": "boolean", "strict": "boolean"},
+        )
 
 
 class TestSchemaGeneration(unittest.TestCase):
@@ -494,6 +500,21 @@ class TestSchemaGeneration(unittest.TestCase):
 
 
 class TestToolCalls(McpServerCase):
+    def test_doctor_returns_a_local_diagnostic_verdict_without_initializing(self):
+        client = self.start(
+            XDG_DATA_HOME=str(self.home / "data"), XDG_CONFIG_HOME=str(self.home / "config"),
+            CODEX_HOME=str(self.home / "host-a"), CLAUDE_CONFIG_DIR=str(self.home / "host-b"),
+            APPDATA=str(self.home / "appdata"),
+        )
+        result = client.call("doctor", {"json": True, "strict": True, "probe": True})
+        self.assertFalse(result["isError"], result_text(result))
+        self.assertEqual(exit_code(result), 2)
+        report = json.loads(result_text(result).rsplit("\n", 1)[0])
+        checks = {(check["code"], check["status"]) for check in report["checks"]}
+        self.assertIn(("install_missing", "warn"), checks)
+        self.assertIn(("mcp.probe", "ok"), checks)
+        self.assertFalse((self.project / ".mythify").exists())
+
     def test_import_recovery_and_quiet_updates_through_typed_tools(self):
         client = self.start()
         self.initialize(client)
