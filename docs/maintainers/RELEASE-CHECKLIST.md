@@ -1,16 +1,16 @@
 # Release checklist
 
-Current release target: `v7.3.2`.
+Current release target: `v7.3.3`.
 
 The ordered commands to cut a Mythify release. [MAINTAINING.md](MAINTAINING.md)
 explains the version model and why each step exists. Run every command from
 the repository root on the final commit, and stop at the first failure: fix,
 commit, and start again from step 3.
 
-Release assets for 7.3.2:
+Release assets for 7.3.3:
 
 - `mythify.skill`, the packaged `skills/mythify` skill
-- `mythify-cli-7.3.2.tar.gz`, the self-contained CLI with the MCP server
+- `mythify-cli-7.3.3.tar.gz`, the self-contained CLI with the MCP server
   (`scripts/mythify_mcp.py`), the installer, the protocol files, and all four
   skills
 - `SHA256SUMS`, the flat checksum manifest for both
