@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.2] - 2026-12-18
+
 ### Added
 
 - `mythify doctor` checks launchers, runtime files, old installs, skills
@@ -2388,7 +2390,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.1...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.2...HEAD
+[7.3.2]: https://github.com/hannsxpeter/mythify/compare/v7.3.1...v7.3.2
 [7.3.1]: https://github.com/hannsxpeter/mythify/compare/v7.3.0...v7.3.1
 [7.3.0]: https://github.com/hannsxpeter/mythify/compare/v7.2.1...v7.3.0
 [7.2.1]: https://github.com/hannsxpeter/mythify/compare/v7.2.0...v7.2.1

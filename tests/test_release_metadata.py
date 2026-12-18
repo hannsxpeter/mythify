@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "7.3.1"
+VERSION = "7.3.2"
 
 
 class ReleaseMetadataTests(unittest.TestCase):
