@@ -1,13 +1,10 @@
 {
   "name": "@hxp-tools/mythify",
   "version": "7.3.0",
-  "description": "Prove done. Evidence for AI coding agents: plans close only on a passing check. Any model, zero dependencies.",
+  "description": "A local work log for AI coding agents. Track plans, verify results and resume in a new chat with any model.",
   "keywords": [
     "agent-skills",
     "ai-agents",
-    "claude-code",
-    "codex",
-    "cursor",
     "developer-tools",
     "evidence",
     "mcp",

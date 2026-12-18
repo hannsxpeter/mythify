@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The README introduces Mythify with new lighthouse illustrations and a
+  runnable example that shows how failed and passing checks affect a step.
 - Catch-up requests stop after the summary. On continuation, check current
   requirements and the relevant verifier before acting. Campaign watchers
   now notice evidence changes while a step stays open.

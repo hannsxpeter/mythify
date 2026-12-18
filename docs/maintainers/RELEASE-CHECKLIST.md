@@ -14,7 +14,7 @@ Release assets for 7.3.0:
   (`scripts/mythify_mcp.py`), the installer, the protocol files, and all four
   skills
 - `SHA256SUMS`, the flat checksum manifest for both
-- `@hxp-tools/mythify` on npm (zero-dependency install wrapper; publish by hand)
+- `@hxp-tools/mythify` on npm (zero-dependency install wrapper)
 
 Below, `X.Y.Z` stands for the release version.
 
@@ -180,6 +180,11 @@ The tag push starts `.github/workflows/release.yml`. It checks out the tagged
 commit, runs the step 5 gates and the full suite, builds both packages,
 verifies the flat checksums, and only then runs `gh release create` with the
 three assets. A failed gate creates no release.
+
+The same tag starts `.github/workflows/publish.yml` independently. It verifies
+the release identity and publishes to npm through trusted publishing. Check
+both workflows and confirm the registry version with
+`npm view @hxp-tools/mythify@X.Y.Z version`.
 
 When it finishes, download the published assets and check them:
 
