@@ -75,7 +75,7 @@
   <path fill="url(#mist)" d="M0 0H1200V396H0Z"/>
   <g fill="#eae8e4">
     <text x="77" y="211" font-family="Georgia" style="font-family: Georgia, Times New Roman, serif" font-size="150" font-weight="600" letter-spacing="-4">Mythify</text>
-    <text x="86" y="290" font-family="Public Sans, Avenir Next, Arial, sans-serif" font-size="32">A work log for coding agents</text>
+    <text x="86" y="290" font-family="Public Sans, Avenir Next, Arial, sans-serif" font-size="32">Plan the work. Check each step.</text>
   </g>
   <path fill="#0b0b0f" d="M0 0H1200V11H0ZM0 385H1200V396H0Z"/>
 </svg>

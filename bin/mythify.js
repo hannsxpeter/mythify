@@ -78,7 +78,6 @@ function wantsInstall(args) {
 
 function run(command, args) {
   const result = spawnSync(command, args, {
-    cwd: ROOT,
     stdio: 'inherit',
     env: process.env,
   });

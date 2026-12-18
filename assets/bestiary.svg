@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 276" width="1200" height="276" role="img" aria-labelledby="title desc">
-  <title id="title">Where did we stop?</title>
-  <desc id="desc">A sailboat follows a dotted route between headlands. The next session can read the same local record.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-labelledby="title desc">
+  <title id="title">The Mythify workflow</title>
+  <desc id="desc">Plan, act, verify and reflect. If a check fails, correct the work and try again. If it passes, advance.</desc>
   <defs>
     <radialGradient id="sky" cx=".8" cy=".67" r=".65">
       <stop stop-color="#b1e3ff"/><stop offset=".26" stop-color="#2583bc"/>
@@ -18,6 +18,8 @@
       <circle cx="167" cy="38" r=".9"/><circle cx="119" cy="76" r=".7"/>
     </pattern>
   </defs>
+  <path fill="#0b0b0f" d="M0 0H1200V360H0Z"/>
+  <g transform="translate(0 84)">
   <path fill="url(#sky)" d="M0 0H1200V276H0Z"/>
   <path fill="url(#stars)" opacity=".6" d="M0 0H1200V124H0Z"/>
   <circle fill="#daf3ff" cx="992" cy="144" r="46"/>
@@ -36,12 +38,29 @@
     <path fill="#86c6ec" d="M-68 5-18 3 7 6 62 4 8 9Z"/>
   </g>
   <path fill="url(#shade)" d="M0 0H1200V276H0Z"/>
-  <g stroke="#90d6ff" fill="none">
-    <path stroke-width="2" stroke-dasharray="3 8" d="M605 199C709 161 627 68 724 70S872 126 983 56 1117 49 1220 26"/>
-    <circle cx="724" cy="70" r="12"/><circle cx="724" cy="70" r="4" fill="#b5e6ff"/>
-    <circle cx="983" cy="56" r="15"/>
   </g>
-  <path fill="#e8f7ff" d="M983 32 986 53 1007 56 986 59 983 80 980 59 959 56 980 53Z"/>
-  <text x="72" y="155" fill="#eae8e4" font-family="Georgia" style="font-family: Georgia, Times New Roman, serif" font-size="63">Where did we stop?</text>
-  <path fill="#0b0b0f" d="M0 0H1200V9H0ZM0 267H1200V276H0Z"/>
+  <path fill="#0b0b0f" opacity=".65" d="M0 84H1200V154H0Z"/>
+  <g fill="none" stroke="#5794b8">
+    <path d="M108 128H1056" stroke-width="2"/>
+    <path d="M818 148V179Q818 219 778 219H384Q344 219 344 179V147" stroke="#85d3ff" stroke-width="2.6" stroke-dasharray="5 7"/>
+    <path d="M344 150 333 169M344 150 355 169" stroke="#85d3ff" stroke-width="3"/>
+    <path d="M205 119 221 128 205 137M442 119 458 128 442 137M679 119 695 128 679 137M916 119 932 128 916 137" stroke="#b2eaff" stroke-width="3"/>
+  </g>
+  <g fill="#0b0b0f" stroke="#79d3ff" stroke-width="3">
+    <circle cx="107" cy="128" r="13"/><circle cx="344" cy="128" r="13"/>
+    <circle cx="581" cy="128" r="13"/><circle cx="818" cy="128" r="13"/>
+    <circle cx="1055" cy="128" r="16"/>
+  </g>
+  <g fill="#d1f2ff">
+    <circle cx="107" cy="128" r="5"/><circle cx="344" cy="128" r="5"/>
+    <circle cx="581" cy="128" r="5"/><circle cx="818" cy="128" r="5"/>
+    <path d="M1055 96 1058 125 1087 128 1058 131 1055 160 1052 131 1023 128 1052 125Z"/>
+  </g>
+  <g fill="#eae8e4" text-anchor="middle" font-family="Georgia" style="font-family: Georgia, Times New Roman, serif" font-size="45">
+    <text x="107" y="80">Plan</text><text x="344" y="80">Act</text>
+    <text x="581" y="80">Verify</text><text x="818" y="80">Reflect</text>
+    <text x="1055" y="80">Advance</text>
+  </g>
+  <text x="581" y="276" text-anchor="middle" font-family="Public Sans, Avenir Next, Arial, sans-serif" font-size="35" fill="#a9e4ff">Correct and retry</text>
+  <path fill="#0b0b0f" d="M0 349H1200V360H0Z"/>
 </svg>

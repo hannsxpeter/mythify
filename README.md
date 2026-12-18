@@ -1,26 +1,48 @@
-![Mythify. A work log for coding agents. A lighthouse shines across a dark coast.](assets/hero.svg)
+![Mythify. Plan the work. Check each step.](assets/hero.svg)
 
 # Mythify
 
-Mythify is a local command-line tool that helps you and your AI coding agent
-track a task, run the checks you choose, and pick up the work in a new chat.
+Mythify is a local command-line tool for working with AI coding agents.
+It helps you turn a request into a plan, check the work against that plan,
+and keep a record of what passed, what failed and why you changed course.
 
-Suppose your agent says it fixed a bug. **Which test did it run? Did it pass?
-What still needs work?** Mythify saves the plan, commands, exit codes and
-results in your project's `.mythify/` directory. By default, it keeps a step
-open until the matching check passes and someone records the result.
+Say you ask an agent to fix a parser. You can agree on the test up front,
+see the failure it reproduced, and check the result after the fix. If a
+different agent takes over tomorrow, it can read the same plan and test
+history from `.mythify/` in your project.
 
-You can use Mythify from a terminal, through [agent skills](skills/mythify/SKILL.md),
-or as [MCP tools](docs/mcp.md). It works with any model. The Python runtime
-uses only the standard library and makes no model calls.
+**You choose the goal and the checks. Your agent does the work. Mythify
+runs the checks and records the evidence.** It works with any model and
+makes no model calls. The Python runtime uses only the standard library.
 
 [![CI](https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml/badge.svg)](https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/@hxp-tools/mythify.svg)](https://www.npmjs.com/package/@hxp-tools/mythify)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+## How the workflow fits together
+
+![Plan, act, verify and reflect. Correct the work and retry, or advance to the next step.](assets/bestiary.svg)
+
+1. **Choose the approach.** Ask `mythify route` for a recommendation.
+   For a small fix, one check may be enough. If a decision is still open,
+   use a map to record the options and get the person's answer.
+2. **Plan the work.** Create a plan or import one. Give each step a success
+   criterion and the command that will check it.
+3. **Act and verify.** Start a step, make the change and run the saved
+   command. Mythify records its output and exit code against that step.
+4. **Reflect and correct.** If the check fails, record what went wrong,
+   fix the cause and run it again. If the requirements changed, revisit
+   the plan before trusting the old result.
+5. **Review and advance.** Resolve findings and get any required human
+   approval. By default, you can close a step only with a result and matching
+   passing evidence. Then move to the next step.
+6. **Keep what you learned.** Save a decision or lesson, share the report,
+   or hand off unfinished work. The next session can start from the record.
+
 ## Install
 
-From the project you want to work on, run this with Python 3.9+ and Node.js 18+.
+From your project directory on a POSIX system, run this with Python 3.9+
+and Node.js 18+.
 
 ```bash
 npx @hxp-tools/mythify@latest --project .
@@ -41,7 +63,8 @@ The installer adds `mythify`, `mythify-mcp` and `mythify-uninstall` to
 `~/.local/bin`, installs skills for the agent hosts it detects, and initializes
 the project. Add `~/.local/bin` to your `PATH` if needed.
 
-Open a new chat in the project and give your agent a task like this.
+You can work directly in the terminal, use [agent skills](skills/mythify/SKILL.md)
+or connect [MCP tools](docs/mcp.md). In a new chat, try a request like this.
 
 > Use Mythify to fix the failing parser test. Save the test command in the
 > plan, run it after the fix, and show me the result.
@@ -49,51 +72,86 @@ Open a new chat in the project and give your agent a task like this.
 For hosts that read project instructions, see [how to add the protocol](docs/start-here.md)
 without overwriting your existing rules.
 
-## See what counts as done
+## Try a complete fix
 
-![A failed check leaves the step open. A passing check lets you record the result and close it.](assets/battle.svg)
+In this example a parser returns one empty field for an empty string.
+We want it to return an empty list and still handle ordinary input.
+Run the blocks in order in a POSIX shell. They work in a temporary directory.
 
-Try it in a temporary directory. The goal is to write a nonempty release note.
-The first check **should fail** because the file does not exist yet.
+### 1. Set up the bug and the plan
 
 ```bash
 cd "$(mktemp -d)"
 mythify init
-mythify plan create "Write a release note" \
-  --steps '[{"title":"Add the note","verify_command":"test -s release.txt"}]'
+cat > fields.py <<'PY'
+def parse(text):
+    return text.split(",")
+PY
+cat > test_fields.py <<'PY'
+import unittest
+from fields import parse
+
+class FieldsTest(unittest.TestCase):
+    def test_empty(self):
+        self.assertEqual(parse(""), [])
+
+    def test_pair(self):
+        self.assertEqual(parse("a,b"), ["a", "b"])
+PY
+mythify plan create "Fix empty input" \
+  --steps '[{"title":"Handle empty input","success_criteria":"Both parser tests pass","verify_command":"python3 -m unittest test_fields"}]'
 mythify step 1 in_progress
 mythify plan verify 1
 ```
 
-The file check exits 1. Mythify reports `UNVERIFIED` and returns 2. The step
-stays open. Now write the note, run the same check and record what passed.
+The first check **should fail**. The test runner exits 1 because the parser
+returns `[""]`. Mythify reports `UNVERIFIED`, returns 2 and keeps the step open.
+
+![A failed check leaves the step open. A passing check lets you record the result and close it.](assets/battle.svg)
+
+### 2. Record the cause, fix the parser and verify again
 
 ```bash
-printf '%s\n' 'Fixed the parser for empty input.' > release.txt
+mythify reflect --action "Ran both parser tests" --outcome failure \
+  --observation "Empty input produced one field" \
+  --root-cause "Splitting an empty string returns a list with one empty string" \
+  --next "Handle empty input before splitting"
+cat > fields.py <<'PY'
+def parse(text):
+    return text.split(",") if text else []
+PY
 mythify plan verify 1
-mythify step 1 completed "The release note exists and contains text."
-mythify plan show
 ```
 
-This check only proves that the file has content. It says nothing about
-whether the parser works. For the bug itself, use the regression test.
-Review saved commands before running them, especially in imported plans.
+### 3. Review the result and finish
 
-## Resume in a new chat
+Both tests should pass. They cover empty input and a pair of fields.
+If you also need quoted commas or escaped characters, add tests for those
+cases before claiming support.
 
-![Where did we stop? A sailboat follows a route between two headlands.](assets/bestiary.svg)
+```bash
+mythify step 1 completed "Both parser tests passed for empty input and a pair."
+mythify lesson add "Keep the empty-input test" "Splitting an empty string produces one field."
+mythify report --since start
+```
 
-Return to the same project and ask your agent to **catch me up**. In 7.3,
-a catch-up stops after the summary. When you ask to continue, the agent
-can check whether the task or its required test has changed before acting.
+## Choose the tools for your task
 
-| I want to... | Run |
+| When you need to... | Use |
 | --- | --- |
-| Read a short summary without changing the plan | `mythify status --brief` |
-| See the current step, its evidence and what needs attention | `mythify attention` |
-| Prepare instructions for the next session | `mythify prompt handoff` |
-| See the checks and corrections since work began | `mythify report --since start` |
-| Recall lessons from earlier work | `mythify lesson list` |
+| Check a small change without a plan | `mythify verify run "python3 -m unittest"` |
+| Settle open questions before coding | `map create`, `map resolve`, then `map promote` |
+| Bring in existing tasks and their checks | `plan import` and [the planning guide](docs/guide.md) |
+| Retry a check with a time or attempt limit | `outcome start` and `outcome check` |
+| Track findings and resolutions | `review round`, `review finding` and `review resolve` |
+| Check for missing evidence from a hook | `verify gate` |
+| Remember a decision or a recurring mistake | `memory set` and `lesson add` |
+| Resume a plan across sessions | [Campaigns](docs/campaigns.md) and `prompt handoff` |
+
+For a read-only catch-up, run `mythify status --brief`. When you're ready
+to continue, `mythify attention` shows the current task, evidence, blockers
+and recommended next action. Review saved commands before running them,
+especially when another person or tool supplied the plan.
 
 ## Go further
 

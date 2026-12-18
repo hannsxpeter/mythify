@@ -39,6 +39,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The generated CLAUDE.md contains only the import line. Protocol checks
   continue to recognize the previous generated pointer.
 
+### Fixed
+
+- The npm wrapper runs in the caller's directory. `--project .` initializes the
+  intended project and subsequent commands read its state.
+- Installer and uninstaller helpers run in isolated Python mode. They ignore
+  `PYTHONPATH` and avoid loading modules from the current directory.
+
 ## [7.2.1] - 2026-11-23
 
 Mythify 7.2.1 redraws the README as a pixel arcade.
