@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.1] - 2026-12-18
+
+### Added
+
+- The host setup guide covers Grok Build (Cursor) on desktop and in the
+  terminal. It also shows how to connect Mythify to one project in T3 Code
+  and check which project the server uses.
+
 ### Fixed
 
+- The npm release workflow uses GitHub's short-lived identity to publish
+  to the public registry. It skips token configuration during Node.js setup
+  and checks for the identity request credentials before uploading.
 - Manual npm publication now requires an existing release tag and checks
   the commit being published against that tag and `main`. Previously the
   ancestry check used the commit that started the workflow.
@@ -2368,7 +2379,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.0...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.1...HEAD
+[7.3.1]: https://github.com/hannsxpeter/mythify/compare/v7.3.0...v7.3.1
 [7.3.0]: https://github.com/hannsxpeter/mythify/compare/v7.2.1...v7.3.0
 [7.2.1]: https://github.com/hannsxpeter/mythify/compare/v7.2.0...v7.2.1
 [7.2.0]: https://github.com/hannsxpeter/mythify/compare/v7.1.0...v7.2.0

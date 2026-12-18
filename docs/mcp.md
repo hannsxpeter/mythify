@@ -80,7 +80,8 @@ host's own documentation.
 | Claude Code | `.mcp.json` in the project root (project scope); `claude mcp add` writes it | JSON, `mcpServers` |
 | Claude Desktop | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`; Windows `%APPDATA%\Claude\claude_desktop_config.json`; read at startup, so restart after editing | JSON, `mcpServers` |
 | Codex CLI and Codex Desktop | `~/.codex/config.toml` (user) or `.codex/config.toml` (trusted project); `codex mcp add` writes it | TOML |
-| Cursor | `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (global) | JSON, `mcpServers` |
+| Grok Build (Cursor) | Desktop uses `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (user). Terminal uses `.grok/config.toml` (project) or `~/.grok/config.toml` (user). | [Desktop JSON and terminal TOML](#agents-window-and-terminal-ui) |
+| T3 Code | **Settings > Tools** with the project selected, or `projectSettingsOverrides` in the environment settings file | [Project-scoped JSON](#t3-code-project-setup) |
 | Antigravity | `.agents/mcp_config.json` (project), `~/.gemini/config/mcp_config.json`, or `~/.gemini/antigravity-cli/mcp_config.json` | JSON, `mcpServers` |
 | Kimi Code | `.kimi-code/mcp.json` (project) or `~/.kimi-code/mcp.json` (user) | JSON |
 
@@ -96,6 +97,66 @@ codex mcp add mythify \
 The first command records no environment; add the `env` block from the config
 example to the generated `.mcp.json`. Do not commit an MCP config that points
 at paths other machines do not have.
+
+### Agents Window and Terminal UI
+
+For the desktop Agents Window, put the [JSON example](#config-example) in the
+project's desktop config from the table and add `"type": "stdio"` to the
+`mythify` entry. The Terminal UI also reads that desktop file for compatibility.
+If you configure the terminal directly, add the following table to the terminal
+config in the project root.
+
+```toml
+[mcp_servers.mythify]
+command = "/home/you/.local/bin/mythify-mcp"
+env = { MYTHIFY_DIR = "/path/to/your/project/.mythify" }
+```
+
+For an unpacked checkout, set `command` to the absolute path of `python3`
+and add `args = ["/absolute/path/to/mythify/scripts/mythify.py", "mcp"]`.
+Use the project file when `MYTHIFY_DIR` points to a single project.
+
+The terminal discovers Mythify skills in `~/.agents/skills`. The desktop reads
+that directory and `~/.cursor/skills`. If automatic setup omits the shared
+directory, add `--skills-root "$HOME/.agents/skills"` to
+`./scripts/install_user.sh`. Explicit skill roots replace automatic detection,
+so repeat `--skills-root PATH` for each other skill directory you want.
+
+### T3 Code project setup
+
+In a project thread, ask the agent to add a command server named `mythify`
+for that project only, using the launcher and `MYTHIFY_DIR` from the
+[JSON example](#config-example). Select the project in **Settings > Tools**
+to see the entry. To set it up by hand, merge the example below into the
+environment's settings file (`~/.t3/userdata/settings.json` by default).
+Replace `PROJECT_ID` with the project's ID and both paths with your own.
+
+```json
+{
+  "projectSettingsOverrides": {
+    "PROJECT_ID": {
+      "mcpServers": {
+        "mythify": {
+          "command": "/home/you/.local/bin/mythify-mcp",
+          "env": { "MYTHIFY_DIR": "/path/to/your/project/.mythify" }
+        }
+      }
+    }
+  }
+}
+```
+
+Keep this entry under the project override. A top-level `mcpServers` entry
+would pass the same fixed path to supported agents in every project on the
+environment. Start a new agent session in the project, ask it to call
+Mythify's `status` tool with `brief` omitted, and check that the output shows
+the expected full `.mythify` path. See the [T3 Code project setup reference](https://t3.codes/docs/tools#per-project).
+
+The agent you select for the thread loads existing Mythify skills from its
+usual skill directories on the environment where it runs. If your version
+has no **Settings > Tools**, register MCP in the thread agent's own config
+using the table above. You can also run `mythify status` in the project's
+terminal or ask the thread's agent to run it from that checkout.
 
 ## Check it from a terminal
 

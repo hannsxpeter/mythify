@@ -1,16 +1,16 @@
 # Release checklist
 
-Current release target: `v7.3.0`.
+Current release target: `v7.3.1`.
 
 The ordered commands to cut a Mythify release. [MAINTAINING.md](MAINTAINING.md)
 explains the version model and why each step exists. Run every command from
 the repository root on the final commit, and stop at the first failure: fix,
 commit, and start again from step 3.
 
-Release assets for 7.3.0:
+Release assets for 7.3.1:
 
 - `mythify.skill`, the packaged `skills/mythify` skill
-- `mythify-cli-7.3.0.tar.gz`, the self-contained CLI with the MCP server
+- `mythify-cli-7.3.1.tar.gz`, the self-contained CLI with the MCP server
   (`scripts/mythify_mcp.py`), the installer, the protocol files, and all four
   skills
 - `SHA256SUMS`, the flat checksum manifest for both
@@ -167,6 +167,12 @@ gh repo edit hannsxpeter/mythify --remove-topic NAME
 
 ## 11. Tag
 
+Before tagging, run `npm trust list @hxp-tools/mythify` as a maintainer.
+Check that GitHub repository `hannsxpeter/mythify` has permission to publish
+from `publish.yml` with no environment restriction. The workflow requests a
+short-lived credential through GitHub Actions. Keep token settings out of
+the Node.js setup step.
+
 Push the release commit first and wait for CI on it (`Python 3.9`,
 `Python 3.13`, and `Repository hygiene`) to pass. Then:
 
@@ -188,14 +194,19 @@ The npm package must authorize this repository and workflow for trusted
 publishing. If you dispatch the workflow manually, supply the existing
 `vX.Y.Z` tag explicitly.
 
-Check both workflows. Registry metadata can appear before the archive is
-available. Verify the exact version and download it before announcing it.
+Check the Publish step for the new package version. A run that skips an
+existing version leaves the trust relationship untested. Confirm npm lists
+the provenance attestation for the release.
+
+Registry metadata can appear before the archive is available. Verify the
+exact version and download it before announcing it.
 If publishing fails, check the registry before retrying.
 
 ```bash
 test "$(npm view @hxp-tools/mythify@X.Y.Z version --prefer-online)" = "X.Y.Z"
 test "$(npm view @hxp-tools/mythify@X.Y.Z gitHead --prefer-online)" = "$(git rev-parse 'vX.Y.Z^{commit}')"
-npm view @hxp-tools/mythify dist-tags.latest --prefer-online
+test "$(npm view @hxp-tools/mythify dist-tags.latest --prefer-online)" = "X.Y.Z"
+test -n "$(npm view @hxp-tools/mythify@X.Y.Z dist.attestations.url --prefer-online)"
 npm_out=$(mktemp -d)
 npm pack @hxp-tools/mythify@X.Y.Z --prefer-online --ignore-scripts --pack-destination "$npm_out"
 ```

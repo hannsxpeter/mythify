@@ -168,6 +168,81 @@ class PublishWorkflowTest(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0, output)
                     self.assertIn(error, output)
 
+    def test_publish_job_uses_trusted_publishing_without_an_npm_token(self):
+        self.assertIn("permissions:\n  contents: read\n  id-token: write\n", WORKFLOW)
+        for setting in ("registry-url:", "NODE_AUTH_TOKEN", "NPM_TOKEN", "secrets.", "_authToken"):
+            self.assertFalse(setting in WORKFLOW, f"Publish workflow contains {setting}")
+
+    def run_publish(self, published=False, request_url="", request_token=""):
+        bin_dir = self.root / "bin"
+        bin_dir.mkdir(exist_ok=True)
+        bash = bin_dir / "bash"
+        if not bash.exists():
+            bash.symlink_to(shutil.which("bash"))
+        calls = self.root / "npm-calls"
+        calls.write_text("", encoding="utf-8")
+        node = bin_dir / "node"
+        node.write_text("#!/bin/bash\nprintf '%s\\n' 1.2.3\n", encoding="utf-8")
+        node.chmod(0o700)
+        npm = bin_dir / "npm"
+        npm.write_text(
+            "#!/bin/bash\n"
+            "printf '%s\\n' \"$*\" >> \"$NPM_CALLS\"\n"
+            "case \"$1\" in\n"
+            "  view) exit \"$NPM_VIEW_STATUS\" ;;\n"
+            "  publish) exit 0 ;;\n"
+            "  *) exit 2 ;;\n"
+            "esac\n",
+            encoding="utf-8",
+        )
+        npm.chmod(0o700)
+
+        result = self.run_step(
+            "Publish",
+            PATH=str(bin_dir),
+            NPM_CALLS=str(calls),
+            NPM_VIEW_STATUS="0" if published else "1",
+            ACTIONS_ID_TOKEN_REQUEST_URL=request_url,
+            ACTIONS_ID_TOKEN_REQUEST_TOKEN=request_token,
+        )
+        return result, calls.read_text(encoding="utf-8").splitlines()
+
+    def test_new_version_publishes_to_npm_with_provenance(self):
+        result, calls = self.run_publish(
+            request_url="https://example.test/oidc",
+            request_token="test-oidc-token",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(calls, [
+            "view @hxp-tools/mythify@1.2.3 version --registry https://registry.npmjs.org",
+            "publish --provenance --access public --registry https://registry.npmjs.org",
+        ])
+
+    def test_new_version_requires_both_oidc_request_variables(self):
+        for request_url, request_token in (
+            ("", "test-oidc-token"),
+            ("https://example.test/oidc", ""),
+            ("", ""),
+        ):
+            with self.subTest(request_url=request_url, request_token=request_token):
+                result, calls = self.run_publish(
+                    request_url=request_url,
+                    request_token=request_token,
+                )
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("GitHub Actions OIDC is unavailable", result.stdout)
+                self.assertEqual(calls, [
+                    "view @hxp-tools/mythify@1.2.3 version --registry https://registry.npmjs.org",
+                ])
+
+    def test_published_version_skips_publish_without_oidc(self):
+        result, calls = self.run_publish(published=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("@hxp-tools/mythify@1.2.3 is already published", result.stdout)
+        self.assertEqual(calls, [
+            "view @hxp-tools/mythify@1.2.3 version --registry https://registry.npmjs.org",
+        ])
+
     def test_dispatch_and_push_share_tag_concurrency(self):
         self.assertIn(
             "concurrency:\n  group: publish-${{ inputs.tag || github.ref_name }}\n",
