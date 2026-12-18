@@ -29,8 +29,9 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 CLI_PATH = SCRIPT_DIR / "mythify.py"
 SERVER_NAME = "mythify-mcp"
 WORKSPACE_DIR_NAME = ".mythify"
+STATELESS_PROTOCOL_VERSION = "2026-07-28"
 SUPPORTED_PROTOCOL_VERSIONS = (
-    "2026-07-28",
+    STATELESS_PROTOCOL_VERSION,
     "2025-11-25",
     "2025-06-18",
     "2025-03-26",
@@ -584,11 +585,15 @@ class McpServer:
             sys.stderr.write("[FAIL] mythify-mcp internal error: {0}\n".format(exc))
             return _error(request_id, INTERNAL_ERROR, "Internal error: {0}".format(exc))
 
-    def _with_meta(self, result, params):
+    def _protocol_result(self, result, params, *, discovery=False, cacheable=False):
         meta = params.get("_meta")
-        if isinstance(meta, dict) and PROTOCOL_VERSION_META in meta:
-            result = dict(result)
-            result["_meta"] = {SERVER_INFO_META: self.server_info()}
+        if not discovery and not (isinstance(meta, dict) and PROTOCOL_VERSION_META in meta):
+            return result
+        result = dict(result, _meta={SERVER_INFO_META: self.server_info()})
+        if discovery or meta[PROTOCOL_VERSION_META] == STATELESS_PROTOCOL_VERSION:
+            result["resultType"] = "complete"
+            if cacheable:
+                result.update(ttlMs=0, cacheScope="private")
         return result
 
     def _handle_request(self, request_id, method, params):
@@ -615,7 +620,10 @@ class McpServer:
             return self._handle_call(request_id, params)
         else:
             return _error(request_id, METHOD_NOT_FOUND, "Method not found: {0}".format(method))
-        return _response(request_id, self._with_meta(result, params))
+        return _response(request_id, self._protocol_result(
+            result, params, discovery=method == "server/discover",
+            cacheable=method in ("server/discover", "tools/list"),
+        ))
 
     def _handle_call(self, request_id, params):
         name = params.get("name")
@@ -630,7 +638,7 @@ class McpServer:
             else:
                 argv = build_argv(self.call_specs[name], arguments)
         except ToolInputError as exc:
-            return _response(request_id, self._with_meta(error_result(str(exc)), params))
+            return _response(request_id, self._protocol_result(error_result(str(exc)), params))
         with self._state_lock:
             self._pending.add(request_id)
         self._calls.put((request_id, argv, params))
@@ -669,7 +677,7 @@ class McpServer:
                 continue
             result = self._execute(request_id, argv)
             if not self._finish(request_id):
-                self.send(_response(request_id, self._with_meta(result, params)))
+                self.send(_response(request_id, self._protocol_result(result, params)))
 
     def _execute(self, request_id, argv):
         root = project_root()

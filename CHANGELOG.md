@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.4] - 2026-12-18
+
+### Fixed
+
+- Stateless MCP responses include the required `resultType` and cache
+  metadata where applicable, so clients can discover and use Mythify.
+- `mythify doctor --probe` exercises both initialization and stateless
+  discovery, then verifies tool listing and a status call on each path.
+
 ## [7.3.3] - 2026-12-18
 
 ### Removed
@@ -2398,7 +2407,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.3...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.4...HEAD
+[7.3.4]: https://github.com/hannsxpeter/mythify/compare/v7.3.3...v7.3.4
 [7.3.3]: https://github.com/hannsxpeter/mythify/compare/v7.3.2...v7.3.3
 [7.3.2]: https://github.com/hannsxpeter/mythify/compare/v7.3.1...v7.3.2
 [7.3.1]: https://github.com/hannsxpeter/mythify/compare/v7.3.0...v7.3.1

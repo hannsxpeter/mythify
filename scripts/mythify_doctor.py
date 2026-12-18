@@ -7,9 +7,17 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-from mythify_mcp import CLI_PATH, FALLBACK_PROTOCOL_VERSION, SERVER_NAME
+from mythify_mcp import (
+    CLI_PATH,
+    FALLBACK_PROTOCOL_VERSION,
+    PROTOCOL_VERSION_META,
+    SERVER_INFO_META,
+    SERVER_NAME,
+    STATELESS_PROTOCOL_VERSION,
+)
 
 STATUSES = ("ok", "warn", "error", "skip")
 PROBE_TIMEOUT = 12
@@ -32,22 +40,51 @@ def _diagnose(version, add):
     host_checks(context, add)
 
 
-def _probe_requests(version):
-    requests = [
-        {"id": 1, "method": "initialize", "params": {
+def _probe_requests(version, *, stateless):
+    client = {"name": "mythify-doctor", "version": version}
+    metadata = {}
+    if stateless:
+        metadata["_meta"] = {
+            PROTOCOL_VERSION_META: STATELESS_PROTOCOL_VERSION,
+            "io.modelcontextprotocol/clientInfo": client,
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+        requests = [{"id": 1, "method": "server/discover", "params": metadata}]
+    else:
+        requests = [{"id": 1, "method": "initialize", "params": {
             "protocolVersion": FALLBACK_PROTOCOL_VERSION, "capabilities": {},
-            "clientInfo": {"name": "mythify-doctor", "version": version},
-        }},
-        {"method": "notifications/initialized"},
-        {"id": 2, "method": "tools/list"},
+            "clientInfo": client,
+        }}, {"method": "notifications/initialized"}]
+    requests.extend([
+        {"id": 2, "method": "tools/list", "params": metadata},
         {"id": 3, "method": "tools/call", "params": {
-            "name": "status", "arguments": {"json": True, "recent": 0},
+            **metadata, "name": "status", "arguments": {"json": True, "recent": 0},
         }},
-    ]
+    ])
     return "".join(json.dumps({"jsonrpc": "2.0", **request}) + "\n" for request in requests)
 
 
-def _probe_result(stdout, version, state):
+def _stateless_probe_failure(hello, listed, call, server_info):
+    for method, reply in (("server/discover", hello), ("tools/list", listed), ("tools/call", call)):
+        if reply.get("resultType") != "complete":
+            return f"{method} did not report resultType=complete."
+        if reply["_meta"][SERVER_INFO_META] != server_info:
+            return f"{method} identified a different release."
+    for method, reply in (("server/discover", hello), ("tools/list", listed)):
+        ttl = reply.get("ttlMs")
+        if type(ttl) not in (int, float) or not 0 <= ttl < float("inf") or (
+            reply.get("cacheScope") not in ("private", "public")
+        ):
+            return f"{method} did not report valid cache metadata."
+    versions = hello["supportedVersions"]
+    if not isinstance(versions, list) or STATELESS_PROTOCOL_VERSION not in versions:
+        return "server/discover did not advertise the requested stateless protocol."
+    if not isinstance(hello["capabilities"]["tools"], dict):
+        return "server/discover did not advertise tool support."
+    return None
+
+
+def _probe_result(stdout, version, state, *, stateless=False):
     try:
         responses = [json.loads(line) for line in stdout.splitlines()]
         if [item["id"] for item in responses] != [1, 2, 3] or any(
@@ -55,10 +92,16 @@ def _probe_result(stdout, version, state):
         ):
             return "The MCP server returned unexpected responses."
         hello, listed, call = (item["result"] for item in responses)
-        if hello["serverInfo"] != {"name": SERVER_NAME, "version": version}:
-            return "The MCP server identified a different release."
-        if hello["protocolVersion"] != FALLBACK_PROTOCOL_VERSION:
-            return "The MCP server did not negotiate the requested protocol."
+        server_info = {"name": SERVER_NAME, "version": version}
+        if stateless:
+            failure = _stateless_probe_failure(hello, listed, call, server_info)
+            if failure:
+                return failure
+        else:
+            if hello["serverInfo"] != server_info:
+                return "The MCP server identified a different release."
+            if hello["protocolVersion"] != FALLBACK_PROTOCOL_VERSION:
+                return "The MCP server did not negotiate the requested protocol."
         if {"doctor", "status"} - {tool["name"] for tool in listed["tools"]}:
             return "The MCP tool list was missing doctor or status."
         block, = call["content"]
@@ -67,7 +110,7 @@ def _probe_result(stdout, version, state):
             return "The MCP status call did not succeed."
         if json.loads(output)["state_dir"] != str(state):
             return "The MCP status call used a different workspace."
-    except (KeyError, TypeError, ValueError, RecursionError):
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
         return "The MCP server returned an invalid diagnostic response."
     return None
 
@@ -92,14 +135,18 @@ def _probe(version):
             }
             if os.name == "nt" and "SystemRoot" in os.environ:
                 env["SystemRoot"] = os.environ["SystemRoot"]
-            process = subprocess.run(
-                [sys.executable, "-IB", "-S", str(CLI_PATH), "mcp"],
-                cwd=cwd, env=env, input=_probe_requests(version),
-                capture_output=True, encoding="utf-8", timeout=PROBE_TIMEOUT,
-            )
-            if process.returncode:
-                return "The MCP server exited unsuccessfully."
-            return _probe_result(process.stdout, version, state)
+            deadline = time.monotonic() + PROBE_TIMEOUT
+            for stateless in (False, True):
+                process = subprocess.run(
+                    [sys.executable, "-IB", "-S", str(CLI_PATH), "mcp"],
+                    cwd=cwd, env=env, input=_probe_requests(version, stateless=stateless),
+                    capture_output=True, encoding="utf-8", timeout=max(0, deadline - time.monotonic()),
+                )
+                failure = ("The MCP server exited unsuccessfully." if process.returncode else
+                           _probe_result(process.stdout, version, state, stateless=stateless))
+                if failure:
+                    return f"Stateless MCP probe failed. {failure}" if stateless else failure
+            return None
     except subprocess.TimeoutExpired:
         return "The MCP probe timed out."
     except (OSError, ValueError):
@@ -182,7 +229,7 @@ def run(args, version):
                 "Check the local Python installation and reinstall Mythify if the problem persists.")
         else:
             add("mcp.probe", "ok", CLI_PATH,
-                "The MCP server negotiated the protocol, listed tools, and read the temporary workspace.")
+                "MCP initialization and stateless discovery passed, along with tool listing and status calls.")
     else:
         add("mcp.probe", "skip", CLI_PATH, "MCP server probe is opt-in.", "Use mythify doctor --probe to run it.")
     summary = {status: sum(item["status"] == status for item in checks) for status in STATUSES}

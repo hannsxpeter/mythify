@@ -471,6 +471,15 @@ versions are `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and
 `2024-11-05`; `initialize` echoes a supported client version, else
 `2025-11-25`.
 
+- Stateless discovery. `server/discover` returns the supported versions and
+  capabilities with `resultType: "complete"`. Requests carrying the
+  `2026-07-28` protocol version in `_meta` receive the same result marker.
+  Discovery and stateless tool listing use `ttlMs: 0` and
+  `cacheScope: "private"` so clients fetch current capabilities and tools.
+  Legacy clients can still initialize and call tools without version metadata.
+- Doctor probe. `doctor --probe` starts separate sessions for legacy
+  initialization and stateless discovery under one deadline. Each session
+  lists the tools and calls `status` against an isolated workspace.
 - Delegation. Each call runs `sys.executable scripts/mythify.py <argv>` with
   stdin closed, in the project root: the parent of `MYTHIFY_DIR` when set
   (passed on as an absolute path), else the nearest ancestor of the server's
@@ -796,3 +805,10 @@ Reflections may identify a failed check by ID and revision, and record an
 intervention. Metrics join matching runs in ledger order and check saved
 artifacts. A later passing run describes sequence only. The existing
 [trial evaluator](trials.md) judges proposed changes to instructions.
+
+### 2026-12-18: exercise both MCP handshake paths in doctor
+
+The earlier probe could pass while a stateless client rejected discovery.
+Doctor now validates the stateless result envelope through a tool call as
+well as testing the legacy initialization path. It uses the same stdio
+requests on every host.
