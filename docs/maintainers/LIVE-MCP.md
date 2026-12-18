@@ -72,9 +72,13 @@ python3 docs/maintainers/live_mcp_release.py run vX.Y.Z
 ```
 
 Each observation is valid for twenty minutes and only for that release run
-and account. A reported paid credit balance by itself cannot prove
-that the terminal host will avoid paid fallback. When the account exposes
-paid credits, the automated check blocks before a turn.
+and account. The adapter for `codex` requires the provider to confirm ordinary
+included usage for the signed-in account and report less than 50 percent
+used in all visible quota windows. It runs one short, standard-speed turn
+and compares the paid credit balance immediately afterwards and again after
+30 seconds when credits are available. These observations supplement the
+provider's included-usage preflight. An unknown balance, missing preflight
+quota, changed account, or changed balance blocks verification.
 
 To stop the local watch, unload it with
 `launchctl bootout "gui/$(id -u)/dev.hxp-tools.mythify-live-mcp"` and move

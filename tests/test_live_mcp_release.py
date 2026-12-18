@@ -137,19 +137,44 @@ class ReleaseAutomationTests(unittest.TestCase):
                 with self.assertRaises(live_mcp.EvidenceError):
                     release.confirmation(self.path, "claude", {"id": "fresh"}, "account")
 
-    def test_codex_blocks_paid_credit_or_exhausted_quota_before_launch(self):
+    @staticmethod
+    def codex_caps(used=5, balance="7341.25"):
+        return {
+            "ordinaryUsageAllowed": True, "accountId": "acct-sentinel-9f3",
+            "rateLimits": {"limitId": "codex", "planType": "pro",
+                           "primary": {"usedPercent": used},
+                           "credits": {"hasCredits": balance is not None, "unlimited": False, "balance": balance}},
+        }
+
+    def test_codex_blocks_unknown_credit_balance_or_insufficient_quota_before_launch(self):
         host = adapters.Host(self.path, self.path, "codex", {"model": "allowed"}, "", self.fail)
-        for pool in (
-            {"primary": {"usedPercent": 5}, "credits": {"hasCredits": True, "unlimited": False}},
-            {"primary": {"usedPercent": 99}, "credits": {"hasCredits": False, "unlimited": False}},
-            {"primary": {"usedPercent": 5}, "credits": None},
-            {"primary": {"usedPercent": 5}},
-            {"primary": {"usedPercent": 5}, "credits": {"unlimited": False}},
-            {},
+        ordinary = self.codex_caps()["rateLimits"]
+        for caps in (
+            dict(self.codex_caps(), ordinaryUsageAllowed=False),
+            dict(self.codex_caps(), ordinaryUsageAllowed=None),
+            dict(self.codex_caps(), accountId=None),
+            self.codex_caps(used=50),
+            self.codex_caps(balance="NaN"),
+            self.codex_caps(balance="Infinity"),
+            self.codex_caps(balance="0"),
+            self.codex_caps(balance="-1"),
+            self.codex_caps(used=4.5),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, primary=None)),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, credits=None)),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, limitId="other")),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, planType="plus")),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, spendControlReached=True)),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, rateLimitReachedType="rate_limit_reached")),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, limitReachedType="rate_limit_reached")),
+            dict(self.codex_caps(), rateLimits=dict(ordinary, credits=dict(ordinary["credits"], unlimited=True))),
+            dict(self.codex_caps(), rateLimitsByLimitId={"another": {"primary": {"usedPercent": 99}}}),
+            dict(self.codex_caps(), rateLimitsByLimitId={"another": self.codex_caps(balance="1")["rateLimits"]}),
         ):
-            with self.subTest(pool=pool), patch.object(adapters, "codex_limits", return_value=("pro", {"rateLimits": pool})):
+            with (self.subTest(caps=caps), patch.object(host, "run") as run,
+                  patch.object(adapters, "codex_limits", return_value=("pro", caps))):
                 with self.assertRaises(live_mcp.EvidenceError):
                     adapters.codex(host, None)
+                run.assert_not_called()
 
     def test_codex_preserves_the_native_result_under_the_pinned_account_route(self):
         native = str(uuid4())
@@ -161,13 +186,86 @@ class ReleaseAutomationTests(unittest.TestCase):
             {"type": "turn.completed"},
         ]
         host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
-        caps = {"rateLimits": {"primary": {"usedPercent": 5}, "credits": {"hasCredits": False, "unlimited": False}}}
-        with (patch.object(adapters, "codex_limits", return_value=("pro", caps)),
-              patch.object(host, "run", return_value=events) as run):
-            receipt = adapters.codex(host, None)
-        self.assertEqual(run.call_args.args[:len(adapters.CODEX_ACCOUNT_ARGS)], adapters.CODEX_ACCOUNT_ARGS)
-        self.assertEqual(receipt["session"], native)
-        self.assertEqual(receipt["tool"]["response"], response)
+        for balance in ("7341.25", None):
+            caps = self.codex_caps(balance=balance)
+            after = dict(self.codex_caps(used=51, balance=balance), ordinaryUsageAllowed=False)
+            with (self.subTest(balance=balance), patch.object(adapters, "sleep") as delay,
+                  patch.object(adapters, "codex_limits", side_effect=[("pro", caps), ("pro", after), ("pro", after)]),
+                  patch.object(host, "run", return_value=events) as run):
+                receipt = adapters.codex(host, None)
+            self.assertEqual(delay.call_count, int(balance is not None))
+            self.assertEqual(run.call_args.args[:len(adapters.CODEX_ACCOUNT_ARGS)], adapters.CODEX_ACCOUNT_ARGS)
+            self.assertEqual(receipt["session"], native)
+            self.assertEqual(receipt["tool"]["response"], response)
+            before_text = (self.path / "usage-before.json").read_text(encoding="utf-8")
+            after_text = (self.path / "usage-after.json").read_text(encoding="utf-8")
+            proof = json.loads(after_text)
+            self.assertIs(proof["paid_credit_balance_unchanged"], True)
+            for contents in (before_text, after_text, json.dumps(receipt)):
+                self.assertNotIn("acct-sentinel-9f3", contents)
+                self.assertNotIn("7341.25", contents)
+
+    def test_codex_withholds_receipt_if_paid_balance_or_account_changes(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        for after in (self.codex_caps(balance="49"), dict(self.codex_caps(), accountId="different")):
+            with (self.subTest(after=after), patch.object(host, "run", return_value=[]) as run,
+                  patch.object(adapters, "codex_limits", side_effect=[("pro", self.codex_caps()), ("pro", after)])):
+                with self.assertRaisesRegex(live_mcp.EvidenceError, "paid credit balance changed"):
+                    adapters.codex(host, None)
+                run.assert_called_once()
+                proof = json.loads((self.path / "usage-after.json").read_text(encoding="utf-8"))
+                self.assertIs(proof["paid_credit_balance_unchanged"], False)
+
+    def test_codex_withholds_receipt_if_delayed_balance_changes(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        caps = self.codex_caps()
+        observations = [("pro", caps), ("pro", caps), ("pro", self.codex_caps(balance="1"))]
+        with (patch.object(adapters, "sleep"), patch.object(host, "run", return_value=[]),
+              patch.object(adapters, "codex_limits", side_effect=observations)):
+            with self.assertRaisesRegex(live_mcp.EvidenceError, "paid credit balance changed"):
+                adapters.codex(host, None)
+        proof = json.loads((self.path / "usage-after.json").read_text(encoding="utf-8"))
+        self.assertIs(proof["immediate_balance_unchanged"], True)
+        self.assertIs(proof["delayed_balance_unchanged"], False)
+        self.assertIs(proof["paid_credit_balance_unchanged"], False)
+
+    def test_codex_preserves_native_error_and_saves_failed_postflight(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        evidence = self.path / "usage-after.json"
+        evidence.write_text('{"paid_credit_balance_unchanged": true}', encoding="utf-8")
+        observations = [("pro", self.codex_caps()), OSError("account unavailable")]
+        with (patch.object(host, "run", side_effect=live_mcp.EvidenceError("native error")),
+              patch.object(adapters, "codex_limits", side_effect=observations)):
+            with self.assertRaisesRegex(live_mcp.EvidenceError, "native error"):
+                adapters.codex(host, None)
+        proof = json.loads(evidence.read_text(encoding="utf-8"))
+        self.assertEqual(proof, {"observed": False, "paid_credit_balance_unchanged": False,
+                                 "observation_error": "OSError"})
+
+    def test_codex_reports_billing_change_when_native_turn_fails(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        native_error = live_mcp.EvidenceError("native error")
+        observations = [("pro", self.codex_caps()), ("pro", self.codex_caps(balance="1"))]
+        with (patch.object(host, "run", side_effect=native_error),
+              patch.object(adapters, "codex_limits", side_effect=observations)):
+            with self.assertRaisesRegex(live_mcp.EvidenceError, "paid credit balance changed") as err:
+                adapters.codex(host, None)
+        self.assertIs(err.exception.__cause__, native_error)
+        proof = json.loads((self.path / "usage-after.json").read_text(encoding="utf-8"))
+        self.assertIs(proof["paid_credit_balance_unchanged"], False)
+
+    def test_codex_missing_delayed_observation_blocks_receipt(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        caps = self.codex_caps()
+        observations = [("pro", caps), ("pro", caps), RuntimeError("unreported provider error")]
+        with (patch.object(adapters, "sleep"), patch.object(host, "run", return_value=[]),
+              patch.object(adapters, "codex_limits", side_effect=observations)):
+            with self.assertRaisesRegex(live_mcp.EvidenceError, "paid credit balance could not be confirmed"):
+                adapters.codex(host, None)
+        proof = json.loads((self.path / "usage-after.json").read_text(encoding="utf-8"))
+        self.assertIs(proof["immediate_balance_unchanged"], True)
+        self.assertIs(proof["paid_credit_balance_unchanged"], False)
+        self.assertEqual(proof["observation_error"], "RuntimeError")
 
     def test_subprocess_only_receives_allowlisted_environment(self):
         host = adapters.Host(self.path, self.path, "host", {}, "", self.fail)

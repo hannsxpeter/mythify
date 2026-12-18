@@ -1,5 +1,6 @@
 """Local CLI adapters for the maintainer's live MCP check."""
 
+from decimal import Decimal, InvalidOperation
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import shlex
 import sqlite3
 import subprocess
 from threading import Thread
-from time import monotonic
+from time import monotonic, sleep
 from uuid import UUID
 
 from live_mcp import ARGS, EvidenceError, need, read_json
@@ -211,7 +212,7 @@ def codex_limits(host):
                 line = messages.get(timeout=max(0, deadline - monotonic()))
                 need(line, "account API closed before replying")
                 event = json.loads(line)
-                if event.get("id") == request_id:
+                if event.get("id") == request_id and "method" not in event:
                     need("result" in event and "error" not in event, f"account API rejected {method}")
                     return event["result"]
             raise EvidenceError(f"account API did not answer {method}")
@@ -239,41 +240,104 @@ def codex_limits(host):
             proc.wait(timeout=8)
 
 
-def codex_usage(host, name):
+def codex_credit_balance(credits):
+    need(isinstance(credits, dict) and type(credits.get("hasCredits")) is bool
+         and credits.get("unlimited") is False, "paid credit status is unknown")
+    raw = credits.get("balance")
+    if raw is None and not credits["hasCredits"]:
+        return Decimal(0)
+    need(isinstance(raw, str), "paid credit balance is unknown")
+    try:
+        amount = Decimal(raw)
+    except InvalidOperation as exc:
+        raise EvidenceError("paid credit balance is not numeric") from exc
+    need(amount.is_finite() and amount >= 0 and (amount > 0) == credits["hasCredits"],
+         "paid credit balance conflicts with provider status")
+    return amount
+
+
+def codex_account(host):
     plan, data = codex_limits(host)
-    need(isinstance(data["rateLimits"].get("credits"), dict), "paid credit status is unknown")
-    pools = [data["rateLimits"], *(data.get("rateLimitsByLimitId") or {}).values()]
-    windows = []
+    account = data.get("accountId")
+    need(isinstance(account, str) and account.strip(), "provider did not identify the signed-in account")
+    ordinary = data["rateLimits"]
+    need(ordinary.get("limitId") == "codex" and ordinary.get("planType") == plan,
+         "provider did not identify the account's ordinary quota")
+    balance = codex_credit_balance(ordinary.get("credits"))
+    pools = [ordinary, *(data.get("rateLimitsByLimitId") or {}).values()]
     for pool in pools:
         credits = pool.get("credits")
-        need(credits is None or (credits.get("hasCredits") is False and credits.get("unlimited") is False),
-             "paid credits are available or their status is unknown")
-        need(not pool.get("limitReachedType"), "included quota is exhausted")
+        need(credits is None or codex_credit_balance(credits) == balance,
+             "provider returned inconsistent paid credit balances")
+    return (account, plan, balance), data.get("ordinaryUsageAllowed"), pools
+
+
+def codex_usage(host):
+    account, allowed, pools = codex_account(host)
+    need(allowed is True, "provider did not confirm ordinary included usage for the active account")
+    windows = []
+    for pool in pools:
+        need(not pool.get("limitReachedType") and not pool.get("rateLimitReachedType")
+             and pool.get("spendControlReached") is not True, "provider reported a usage limit")
         for key in ("primary", "secondary"):
             window = pool.get(key)
             if window:
                 used = window["usedPercent"]
-                need(type(used) in (int, float) and 0 <= used < 85, "included quota headroom is too low")
-                windows.append({"window": key, "used_percent": used})
-    need(windows, "no included quota window was returned")
-    return host.save(name, {"plan": plan, "windows": windows, "paid_credits_available": False}), plan
+                need(type(used) is int and 0 <= used < 50, "included quota headroom is too low")
+                windows.append({"pool": pool.get("limitId"), "window": key, "used_percent": used})
+    need(pools[0].get("primary"), "no primary included quota window was returned")
+    proof = {"plan": account[1], "ordinary_usage_allowed": True, "windows": windows}
+    return account, proof
+
+
+def codex_postflight(host, account, native_error=None):
+    proof = {"observed": False, "paid_credit_balance_unchanged": False}
+    try:
+        observed, _, _ = codex_account(host)
+        proof["observed"] = True
+        proof["immediate_balance_unchanged"] = observed == account
+        if observed == account and account[2] > 0:
+            sleep(30)
+            observed, _, _ = codex_account(host)
+            proof["delayed_balance_unchanged"] = observed == account
+        proof["paid_credit_balance_unchanged"] = observed == account
+    except Exception as exc:
+        proof["observation_error"] = type(exc).__name__
+    after = host.save("usage-after.json", proof)
+    if "observation_error" in proof:
+        need(native_error is not None, "paid credit balance could not be confirmed after the probe")
+    elif not proof["paid_credit_balance_unchanged"]:
+        raise EvidenceError("account, plan or paid credit balance changed during the probe") from native_error
+    return after
 
 
 def codex(host, confirmed):
-    before, plan = codex_usage(host, "usage-before.json")
-    events = host.run(
-        *CODEX_ACCOUNT_ARGS, "-a", "never", "exec", "--json", "-s", "read-only", "-m", host.selected(),
-        "-c", 'model_reasoning_effort=' + json.dumps(selected_effort(host)),
-    )
+    account, baseline = codex_usage(host)
+    before = host.save("usage-before.json", baseline)
+    native_error = None
+    try:
+        events = host.run(
+            *CODEX_ACCOUNT_ARGS, "-a", "never", "exec", "--ephemeral", "--json",
+            "-s", "read-only", "-m", host.selected(), "--no-subagents",
+            "--disable", "fast_mode", "--disable", "ultrafast_mode",
+            "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "multi_agent_v2",
+            "-c", 'model_reasoning_effort=' + json.dumps(selected_effort(host)),
+            "-c", 'web_search="disabled"',
+            "-c", 'mcp_servers.mythify.enabled_tools=["doctor"]',
+            "-c", 'mcp_servers.mythify.tools.doctor.approval_mode="approve"',
+        )
+    except Exception as exc:
+        native_error = exc
+        raise
+    finally:
+        after = codex_postflight(host, account, native_error)
     session = one((e["thread_id"] for e in events if e["type"] == "thread.started"), "no fresh native thread")
     need(events[-1]["type"] == "turn.completed", "native turn did not complete")
     call = one((e["item"] for e in events if e["type"] == "item.completed" and e["item"]["type"] == "mcp_tool_call"),
                "expected one native MCP call")
     need((call["server"], call["tool"], call["status"], call["arguments"])
          == ("mythify", "doctor", "completed", ARGS), "wrong native doctor call")
-    after, after_plan = codex_usage(host, "usage-after.json")
-    need(after_plan == plan, "plan changed during the call")
-    return host.receipt(session, call["result"], "OpenAI " + plan.capitalize(), before, after)
+    return host.receipt(session, call["result"], "OpenAI " + baseline["plan"].capitalize(), before, after)
 
 
 def antigravity_usage(host, name):

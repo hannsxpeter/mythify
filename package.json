@@ -1,6 +1,6 @@
 {
   "name": "@hxp-tools/mythify",
-  "version": "7.3.6",
+  "version": "7.3.7",
   "description": "A local work log for AI coding agents. Track plans, verify results and resume in a new chat with any model.",
   "keywords": [
     "agent-skills",
