@@ -12,11 +12,17 @@ Everything below makes that habit cheap.
 
 ## 1. Install
 
-You need Python 3.9 or newer. Nothing else.
+Mythify runs on Python 3.9 or newer. The installer uses a POSIX shell.
+For the npm path, you also need Node.js 18 or newer and `npx`. From your
+project directory, run
 
 ```bash
-npx @hxp-tools/mythify@latest --project /path/to/your/project
-# or from source:
+npx @hxp-tools/mythify@latest --project .
+```
+
+You can also install from source without Node.js.
+
+```bash
 git clone https://github.com/hannsxpeter/mythify.git
 cd mythify
 ./scripts/install_user.sh --project /path/to/your/project
@@ -30,15 +36,17 @@ named. Add `~/.local/bin` to your `PATH` if the installer warns about it.
 No install? Run `python3 /path/to/mythify/scripts/mythify.py COMMAND` from your
 project directory instead of `mythify COMMAND`.
 
-To have your agent follow the protocol, copy `AGENTS.md` from the Mythify
-repository into your project root. If your host reads `CLAUDE.md` instead, copy
-that file too: it is a short pointer that imports `AGENTS.md`. If your project
-already has a `CLAUDE.md`, do not overwrite it. Add an `@AGENTS.md` line to it
-if you want it to load the protocol, and check with
-`mythify protocol check AGENTS.md`, because a bare `protocol check` also checks
-`CLAUDE.md` and fails on any file that is not the generated pointer. Otherwise
-run `mythify protocol check` in the project to confirm the copies match your
-installed CLI.
+If your project has no agent instructions, find the matching tag on the
+[releases page](https://github.com/hannsxpeter/mythify/releases). Copy
+`AGENTS.md` from that release's CLI archive into the project root.
+For hosts that read `CLAUDE.md`, copy the matching
+pointer too. Run `mythify protocol check AGENTS.md` to verify the first file
+or `mythify protocol check` to verify both.
+
+Keep existing project instructions. You can use the installed skills alongside
+them. If you already have a custom `CLAUDE.md`, add `@AGENTS.md` only if you
+want it to import that file. The protocol check compares exact generated
+files, so a custom instruction file will differ.
 
 ## 2. Run one loop
 

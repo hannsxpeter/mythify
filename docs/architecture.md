@@ -39,6 +39,7 @@ table, so no module imports the entry point.
 | `mythify_map_parser.py` | the `map` grammar (the `verify`, `reflect`, `review`, and `lineage` grammars sit beside their handlers) |
 | `mythify_verification_commands.py` | `verify run`, `verify claim`, `reflect`, display-only test counts |
 | `mythify_checks.py` | named checks: `checks.json`, `verify check`, `{files}` expansion, `@NAME` step verifiers |
+| `mythify_step_gate.py` | evaluates the evidence for a step, shared by completion, attention and hooks |
 | `mythify_gate.py` | `verify gate`: the read-only hook check over in-progress steps |
 | `mythify_io.py` | atomic writes, JSONL locks, tolerant reads, the chained append, verification anchors |
 | `mythify_evidence_guard.py` | no-op verifier detection, zero-test detection, ledger chain checks, legacy opt-out detection |
@@ -64,6 +65,7 @@ table, so no module imports the entry point.
 | `mythify_classification.py` | deterministic task classification from `protocol/classification-rules.json` |
 | `mythify_router.py` | `route` selection and `prompt` packets |
 | `mythify_agent_policy.py` | reads the user's routing policy file and builds the `route` delegation block (advisory) |
+| `mythify_metrics.py` | reads plans, checks, lessons and findings for `report --metrics` without moving the report cursor |
 | `mythify_views.py` | `status`, `history`, `report`, and the attention detectors |
 | `mythify_protocol.py` | `protocol check`, the embedded protocol digest, the CLAUDE.md pointer text |
 | `mythify_runtime_helpers.py` | timestamps, slugs, output redaction, `ChildTerminationGuard` |

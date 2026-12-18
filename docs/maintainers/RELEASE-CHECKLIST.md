@@ -21,6 +21,7 @@ Below, `X.Y.Z` stands for the release version.
 ## 1. Set the version
 
 - [ ] `VERSION = "X.Y.Z"` in `scripts/mythify.py` (the single source).
+- [ ] Set `version` in `package.json` to the same `X.Y.Z` as the CLI.
 - [ ] `CHANGELOG.md` has `## [X.Y.Z] - YYYY-MM-DD` under `## [Unreleased]`,
       `[Unreleased]` compares `vX.Y.Z...HEAD`, and `[X.Y.Z]` compares the
       previous tag with `vX.Y.Z`.
@@ -181,12 +182,25 @@ commit, runs the step 5 gates and the full suite, builds both packages,
 verifies the flat checksums, and only then runs `gh release create` with the
 three assets. A failed gate creates no release.
 
-The same tag starts `.github/workflows/publish.yml` independently. It verifies
-the release identity and publishes to npm through trusted publishing. Check
-both workflows and confirm the registry version with
-`npm view @hxp-tools/mythify@X.Y.Z version`.
+The same tag starts `.github/workflows/publish.yml` independently. It checks
+the tag, the checked-out commit's ancestry on `main`, and both versions.
+The npm package must authorize this repository and workflow for trusted
+publishing. If you dispatch the workflow manually, supply the existing
+`vX.Y.Z` tag explicitly.
 
-When it finishes, download the published assets and check them:
+Check both workflows. Registry metadata can appear before the archive is
+available. Verify the exact version and download it before announcing it.
+If publishing fails, check the registry before retrying.
+
+```bash
+test "$(npm view @hxp-tools/mythify@X.Y.Z version --prefer-online)" = "X.Y.Z"
+test "$(npm view @hxp-tools/mythify@X.Y.Z gitHead --prefer-online)" = "$(git rev-parse 'vX.Y.Z^{commit}')"
+npm view @hxp-tools/mythify dist-tags.latest --prefer-online
+npm_out=$(mktemp -d)
+npm pack @hxp-tools/mythify@X.Y.Z --prefer-online --ignore-scripts --pack-destination "$npm_out"
+```
+
+Download the published GitHub assets and check them.
 
 ```bash
 gh release view vX.Y.Z
