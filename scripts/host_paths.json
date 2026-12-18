@@ -78,15 +78,6 @@
       ]
     },
     {
-      "name": "Kimi Code",
-      "commands": ["kimi"],
-      "detect": ["~/.kimi-code"],
-      "configs": [
-        {"path": "~/.kimi-code/mcp.json"},
-        {"path": "{project}/.kimi-code/mcp.json"}
-      ]
-    },
-    {
       "name": "T3 Code",
       "commands": ["t3"],
       "detect": ["~/.t3/userdata/providers", "/Applications/T3 Code.app"],

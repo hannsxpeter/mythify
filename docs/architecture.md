@@ -74,12 +74,13 @@ table, so no module imports the entry point.
 | `mythify_doctor_runtime.py` | manifest, runtime, launcher and older installation checks |
 | `mythify_doctor_hosts.py` | skill directories and local MCP settings for hosts listed in `scripts/host_paths.json` |
 
-The host catalog describes discovery paths and file formats. When hosts
-share a directory, `doctor` checks only the settings files listed for
-each host. It reads settings as data and never starts a host or executes
-a configured command. The optional probe runs the current Mythify CLI
-with a temporary home and workspace. The installer's file hashes support
-drift detection.
+The host catalog defines the hosts and settings `doctor` inspects. When
+hosts share a directory, `doctor` checks only the settings listed for each
+host. A host profile can be retired by removing its catalog entry. The stdio
+server accepts any compatible client. The doctor reads settings as data and never
+starts a host or executes a configured command. The optional probe runs
+the current Mythify CLI with a temporary home and workspace. The
+installer's file hashes support drift detection.
 Uninstall still relies on launcher hashes and ownership markers.
 
 Data files in `protocol/`:

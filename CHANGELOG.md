@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.5] - 2026-12-18
+
+### Removed
+
+- Retired the Kimi Code host profile. `mythify doctor` skips its command
+  and MCP settings, and the MCP guide lists the remaining supported hosts.
+
 ## [7.3.4] - 2026-12-18
 
 ### Fixed
@@ -2407,7 +2414,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.4...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.5...HEAD
+[7.3.5]: https://github.com/hannsxpeter/mythify/compare/v7.3.4...v7.3.5
 [7.3.4]: https://github.com/hannsxpeter/mythify/compare/v7.3.3...v7.3.4
 [7.3.3]: https://github.com/hannsxpeter/mythify/compare/v7.3.2...v7.3.3
 [7.3.2]: https://github.com/hannsxpeter/mythify/compare/v7.3.1...v7.3.2
