@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a local post-release check for live MCP sessions across the supported
+  host catalog. It verifies the installed release and checks native tool
+  results and included-plan usage evidence.
+
 ## [7.3.5] - 2026-12-18
 
 ### Removed
