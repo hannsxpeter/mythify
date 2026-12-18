@@ -6,6 +6,7 @@ import argparse
 import sys
 
 from mythify_lineage import add_lineage_parser
+from mythify_memory import LESSON_STATUSES, cmd_lesson_status
 from mythify_quality import add_quality_parser
 from mythify_verification_commands import add_verification_parsers
 from mythify_path_risk import HUMAN_INPUT_HELP
@@ -14,6 +15,7 @@ from mythify_reuse import REUSE_HELP
 from mythify_map_parser import add_map_parser
 from mythify_campaigns import add_campaign_parser, cmd_campaign
 from mythify_trials import add_trial_parser
+from mythify_updates import cmd_attention, cmd_next
 from mythify_mcp import serve as serve_mcp
 
 # EX_USAGE from sysexits.h. Exit 2 is the recorded "unverified" verdict, so a
@@ -47,6 +49,7 @@ def build_parser(symbols):
             "Recommended front door:\n"
             "  mythify route \"TASK\"        choose direct, plan, map, outcome, review, failure_recovery, or handoff\n"
             "  mythify status              reorient from durable state, evidence, and attention items\n"
+            "  mythify attention           inspect the current step and its evidence\n"
             "  mythify verify run ...      record executed proof before a completion claim\n"
             "  mythify report ...          show chat-ready progress and issue reports\n"
             "\n"
@@ -120,7 +123,23 @@ def build_parser(symbols):
         ),
     )
     p.add_argument("--json", dest="json_output", action="store_true", help="Print JSON.")
-    p.set_defaults(handler=cmd_status)
+    p.add_argument("--brief", action="store_true", help="Catch up on current work, evidence and the next decision.")
+    p.set_defaults(handler=cmd_status, needs_state="readonly")
+
+    p = sub.add_parser(
+        "attention",
+        help="Read the next action for the current step without running its verifier.",
+        description="Inspect a plan and its evidence. An explicit acknowledgement or --changes writes "
+                    "a report cursor. Neither changes the plan or a gate.",
+    )
+    p.add_argument("--plan", help="Plan name. Defaults to the active plan.")
+    p.add_argument("--cursor", help="Consumer name. Suppress acknowledged text until the action changes.")
+    p.add_argument("--changes", action="store_true", help="Lightweight turn check. Warn once about a changed "
+                   "task definition. Requires --cursor. Does not evaluate evidence or run a command.")
+    p.add_argument("--ack", metavar="FINGERPRINT", help="Acknowledge this exact recommendation for --cursor.")
+    p.add_argument("--reason", help="Record why the consumer handled this recommendation.")
+    p.add_argument("--json", dest="json_output", action="store_true", help="Print JSON including the fingerprint.")
+    p.set_defaults(handler=cmd_attention, needs_state="readonly")
 
     p = sub.add_parser(
         "history",
@@ -187,7 +206,7 @@ def build_parser(symbols):
     p.add_argument(
         "--metrics",
         action="store_true",
-        help="Show read-only flow metrics per step and in total; never moves the cursor.",
+        help="Show read-only flow metrics, intervention history, and lesson counts.",
     )
     p.add_argument("--json", dest="json_output", action="store_true", help="With --metrics, print JSON.")
     p.add_argument("--plan", default=None, help="With --metrics, limit to one plan.")
@@ -213,7 +232,7 @@ def build_parser(symbols):
 
     prompt = sub.add_parser(
         "prompt",
-        help="Render read-only workflow prompt packets.",
+        help="Render workflow prompt packets. Only explicit deltas update a cursor.",
         description=(
             "Render chat-ready workflow prompt packets from durable Mythify state. "
             "Prompt packets are steering material for the host agent, not "
@@ -274,7 +293,10 @@ def build_parser(symbols):
         help="Select and render the next useful prompt packet.",
     )
     add_prompt_common(p)
-    p.set_defaults(handler=cmd_prompt_packet, packet_kind="next")
+    p.add_argument("--delta", action="store_true", help="Emit a baseline, then changes only. Requires --cursor.")
+    p.add_argument("--cursor", help="Independent session cursor for --delta. Use one per ongoing conversation.")
+    p.add_argument("--reset", action="store_true", help="Rebuild the --delta baseline after context loss.")
+    p.set_defaults(handler=cmd_next, packet_kind="next", needs_state="readonly")
 
     add_map_parser(sub, symbols)
     add_lineage_parser(sub, symbols)
@@ -544,6 +566,14 @@ def build_parser(symbols):
         "--name",
         help="Plan name; defaults to the artifact name plus the source kind.",
     )
+    p.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Refresh requirements of the selected imported step in place, without executing anything.",
+    )
+    p.add_argument("--plan", help="Plan to refresh; defaults to the active plan.")
+    p.add_argument("--step", type=int, help="Step ID to refresh; defaults to in-progress or next step.")
+    p.add_argument("--human-input", help="The person's own words approving ordered recovery.")
     p.set_defaults(handler=cmd_plan_import)
 
     p = plan_sub.add_parser(
@@ -633,7 +663,7 @@ def build_parser(symbols):
             "failing run of the same command cancels an earlier pass, whatever "
             "step or ticket it was recorded for. Set "
             "MYTHIFY_REQUIRE_VERIFIED_STEP=0 only for legacy prose-only "
-            "completion. Prints the next pending step afterward."
+            "completion. Imported steps still require executed evidence. Prints the next pending step afterward."
         ),
     )
     p.add_argument("id", help="Step id (1-based integer).")
@@ -720,6 +750,15 @@ def build_parser(symbols):
         action="store_true",
         help="Store in the global lessons store (~/.mythify/lessons).",
     )
+    p.add_argument("--original-words", help="Original words to preserve alongside the lesson.")
+    p.add_argument("--rule", help="Distilled rule for future work.")
+    p.add_argument("--applicability", help="Describe when the lesson applies.")
+    p.add_argument("--plan", help="Limit the lesson to a local plan slug.")
+    p.add_argument("--step", type=int, help="Limit the lesson to this step ID in --plan.")
+    p.add_argument("--evidence", action="append", default=[], metavar="ID",
+                   help="Pin a local executed verification ID. Repeat to cite more checks.")
+    p.add_argument("--status", choices=LESSON_STATUSES, default="proposed",
+                   help="Record an explicit lesson status (default: proposed).")
     p.set_defaults(handler=cmd_lesson_add)
 
     p = lesson_sub.add_parser(
@@ -734,7 +773,16 @@ def build_parser(symbols):
         default="all",
         help="Which store to list (default: all).",
     )
+    p.add_argument("--status", choices=LESSON_STATUSES, help="Only lessons with this status.")
+    p.add_argument("--json", dest="json_output", action="store_true", help="Print records as JSON.")
     p.set_defaults(handler=cmd_lesson_list)
+
+    p = lesson_sub.add_parser("status", help="Set the status of a project lesson by ID.")
+    p.add_argument("id", help="Lesson ID from lesson list.")
+    p.add_argument("status", choices=LESSON_STATUSES, help="Status to record.")
+    p.add_argument("--evidence", action="append", default=[], metavar="ID",
+                   help="Replace the evidence references with these local verification IDs.")
+    p.set_defaults(handler=cmd_lesson_status)
 
     logs = sub.add_parser(
         "logs",

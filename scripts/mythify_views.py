@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from mythify_attention import build_attention
 from mythify_campaigns import campaign_metadata, campaign_view
 
 from mythify_evidence_guard import (
@@ -180,6 +181,7 @@ def summarize_verification_record(record, index):
     verdict = verification_verdict(record)
     summary = {
         "index": index,
+        "id": record.get("id"),
         "kind": kind,
         "verdict": verdict,
         "timestamp": record.get("timestamp", ""),
@@ -1097,9 +1099,14 @@ def active_plan_open_steps(plan):
 
 
 def status_next_action(view):
+    task = view.get("task_attention") or {}
+    if task.get("plan") and task.get("action") in ("recover", "review", "ask_human", "wait", "verify"):
+        return task.get("next_command") or task["message"]
     attention = view.get("attention", [])
     if attention:
         return "resolve attention item: {0}".format(attention[0]["summary"])
+    if task.get("plan"):
+        return task.get("next_command") or task["message"]
     plan = view.get("active_plan")
     if plan:
         if plan.get("campaign", {}).get("blocked_reason"):
@@ -1138,7 +1145,10 @@ def status_next_action(view):
 
 def status_control(view):
     campaign = (view.get("active_plan") or {}).get("campaign", {})
-    if view.get("attention_total") or campaign.get("blocked_reason"):
+    task = view.get("task_attention") or {}
+    if (view.get("attention_total") or campaign.get("blocked_reason")
+            or task.get("action") in ("recover", "review", "ask_human")
+            or (task.get("action") == "wait" and task.get("plan"))):
         return "needs_attention"
     if view["evidence"]["executed"] == 0:
         return "needs_evidence"
@@ -1151,6 +1161,7 @@ def status_control(view):
 
 
 def build_status_view(state, recent=DEFAULT_STATUS_RECENT):
+    task_attention = build_attention(state)
     active_plan = None
     active_slug = get_active_slug(state)
     plan_record = load_plan(state, active_slug) if active_slug else None
@@ -1169,6 +1180,7 @@ def build_status_view(state, recent=DEFAULT_STATUS_RECENT):
         }
     if active_plan is not None and campaign_metadata(plan_record) is not None:
         active_plan["campaign"] = campaign_view(active_slug, plan_record)
+        active_plan["campaign"]["task_attention"] = task_attention
     outcomes = list_outcome_rows(state)
     active_outcome_slug = get_active_outcome_slug(state)
     active_outcome = next(
@@ -1241,6 +1253,7 @@ def build_status_view(state, recent=DEFAULT_STATUS_RECENT):
         },
         "checks": sorted(load_checks(state)),
         "attention": shown,
+        "task_attention": task_attention,
         "attention_total": len(attention),
         "attention_omitted": len(attention) - len(shown),
         "next_action": "",
@@ -1351,6 +1364,11 @@ def format_status_view(view):
         )
     else:
         lines.append("Attention: none")
+    task = view.get("task_attention") or {}
+    if task.get("plan"):
+        lines.append("Current action: " + task["message"])
+        if task.get("evidence_ids"):
+            lines.append("Current evidence: " + ", ".join(task["evidence_ids"]))
     lines.append("Next: {0}".format(view["next_action"]))
     return "\n".join(lines)
 
@@ -1360,9 +1378,55 @@ def cmd_status(args, state):
     if recent < 0:
         fail("[FAIL] Invalid --recent: use 0 or a positive integer.")
         return 1
+    if getattr(args, "brief", False):
+        summary, lines = brief_status(state)
+        print(json.dumps(summary, indent=2) if args.json_output else "\n".join(lines))
+        return 0
     view = build_status_view(state, recent)
     if getattr(args, "json_output", False):
         print(json.dumps(view, indent=2))
     else:
         print(format_status_view(view))
     return 0
+
+
+def brief_status(state):
+    """Use the same live recommendation as continuation, without a report scan."""
+    from mythify_attention import build_attention
+    from mythify_maps import open_tickets, ticket_blockers
+    from mythify_outcomes import load_outcome
+
+    task = build_attention(state)
+    plan = load_plan(state, task["plan"]) if task["plan"] else None
+    steps = [s for s in (plan or {}).get("steps", []) if isinstance(s, dict)]
+    step = next((s for s in steps if s.get("id") == task["step"]), {})
+    summary = {
+        "goal": (plan or {}).get("goal"), "title": step.get("title"),
+        "completed": sum(s.get("status") == "completed" for s in steps), "total": len(steps),
+        "task_attention": task, "read_only": True,
+    }
+    lines = []
+    if plan:
+        lines.append("{0} ({1}/{2} steps complete)".format(summary["goal"], summary["completed"], len(steps)))
+    if step:
+        lines.append("Step {0}. {1}".format(task["step"], summary["title"]))
+        if task["criteria"]:
+            lines.append("Saved criteria: " + task["criteria"])
+    lines.append(task["message"])
+    if task["evidence_ids"]:
+        lines.append("Evidence: " + ", ".join(task["evidence_ids"]))
+    slug, decision_map = load_map(state)
+    if decision_map and decision_map.get("status") != "promoted":
+        human = [t for t in open_tickets(decision_map)
+                 if t.get("mode") == "hitl" and not ticket_blockers(decision_map, t)]
+        summary["map"] = {"id": slug, "pending_human": [t["id"] for t in human]}
+        lines.append("Decision needed: " + str(human[0]["title"]) if human else "Open map: " + slug)
+    outcome_id, outcome = load_outcome(state)
+    if outcome and outcome.get("status") == "active":
+        summary["outcome"] = {"id": outcome_id, "goal": outcome.get("goal"),
+                              "iterations": outcome.get("iteration_count", 0), "limit": outcome.get("max_iterations")}
+        lines.append("Outcome: {goal} ({iterations}/{limit} attempts used)".format(**summary["outcome"]))
+    if task["next_command"] and "map" not in summary:
+        lines.append("If resumed, review this next step: " + task["next_command"])
+    lines.append("Read-only summary. No action is authorized by this handoff.")
+    return summary, lines

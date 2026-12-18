@@ -106,7 +106,7 @@ class GeneratedFilesTests(unittest.TestCase):
         self.assertTrue(agents.endswith(protocol))
         self.assertIn("<!-- Mythify protocol-sha256: {0} -->".format(digest), agents)
         pointer = (REPO_ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-        self.assertIn("\n@AGENTS.md\n", pointer)
+        self.assertEqual(pointer, "@AGENTS.md\n")
         self.assertNotIn("protocol-sha256", pointer)
         self.assertLess(len(pointer), 400)
 
@@ -246,6 +246,11 @@ class ProtocolCheckTests(unittest.TestCase):
         import mythify_protocol
 
         self.assertEqual(self.pointer, mythify_protocol.pointer_copy())
+        self.write("AGENTS.md", self.agents)
+        self.write("CLAUDE.md", mythify_protocol.legacy_pointer_copy())
+        self.assertEqual(protocol_check("CLAUDE.md", cwd=self.root).returncode, 0)
+        self.write("CLAUDE.md", mythify_protocol.legacy_pointer_copy() + "Extra instructions")
+        self.assertEqual(protocol_check("CLAUDE.md", cwd=self.root).returncode, 1)
 
     def test_agents_must_be_a_full_copy_not_a_pointer(self):
         self.write("AGENTS.md", self.pointer)

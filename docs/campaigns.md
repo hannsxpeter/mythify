@@ -146,7 +146,9 @@ steers the route.
 mythify campaign watch existing-plan --interval 5 --max-iterations 12
 ```
 
-Watch reads the named plan again each time and emits only changed prompts.
+Watch reads the named plan and current step evidence on each poll. A failing
+or passing run can change the prompt while that step remains open. It emits
+only changed prompts.
 It never edits files, starts agents, runs checks, or advances steps. The
 default is one poll. `--max-iterations 0` watches until interrupted; use it
 only when the host explicitly manages a background watcher.

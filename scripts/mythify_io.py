@@ -14,11 +14,23 @@ import sys
 import tempfile
 import time
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 
 JSONL_LOCK_TIMEOUT_SECONDS = 10.0
 JSONL_LOCK_OWNER_GRACE_SECONDS = 1.0
 JSONL_TAIL_CHUNK_BYTES = 64 * 1024
+_preserve_inputs = ContextVar("preserve_inputs", default=False)
+
+
+@contextmanager
+def preserve_inputs(enabled=True):
+    """Inspection must not quarantine damaged files, including nested reads."""
+    token = _preserve_inputs.set(enabled)
+    try:
+        yield
+    finally:
+        _preserve_inputs.reset(token)
 
 _resolve_state_dir_func = None
 _now_stamp_func = None
@@ -121,6 +133,9 @@ def read_json(path, default):
         with open(path, "r", encoding="utf-8") as handle:
             return json.load(handle)
     except (ValueError, UnicodeDecodeError):
+        if _preserve_inputs.get():
+            sys.stderr.write("[WARN] Corrupt JSON in " + str(path) + ". Left unchanged.\n")
+            return default
         corrupt_name = path.name + ".corrupt-" + _now_stamp()
         corrupt_path = path.with_name(corrupt_name)
         try:

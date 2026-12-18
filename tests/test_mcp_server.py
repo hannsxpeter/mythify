@@ -494,6 +494,54 @@ class TestSchemaGeneration(unittest.TestCase):
 
 
 class TestToolCalls(McpServerCase):
+    def test_import_recovery_and_quiet_updates_through_typed_tools(self):
+        client = self.start()
+        self.initialize(client)
+
+        def call(name, code=0, **kwargs):
+            result = client.call(name, kwargs)
+            self.assertEqual(exit_code(result), code, result_text(result))
+            return result_text(result)
+
+        call("init")
+        file = self.project / ".godaudits" / "AUDIT.mdx"
+        file.parent.mkdir()
+        file.write_text("---\nname: demo\naudit_version: 2\n---\n## Remediation plan\n"
+                        "- [x] GA-101 [W1.1] Check marker\n  - Acceptance: exists\n"
+                        "  - Verify: `test -s old`\n")
+        (self.project / "old").write_text("present")
+        call("plan_import", source="godaudits")
+        call("step", id="1", status="in_progress")
+        call("plan_verify", id="1")
+        args = {"delta": True, "cursor": "chat", "json": True}
+        self.assertIn('"baseline"', call("prompt_next", **args))
+        self.assertIn('"unchanged"', call("prompt_next", **args))
+        file.write_text(file.read_text().replace("-s old", "-s new"))
+        source = file.read_bytes()
+        self.assertIn("GA-101", call("attention", json=True))
+        self.assertIn("--refresh", call("prompt_next", **args))
+        self.assertIn('"unchanged"', call("prompt_next", **args))
+        call("verify_gate", code=2, json=True)
+        refused = client.call("plan_verify", {"id": "1"})
+        self.assertNotEqual(exit_code(refused), 0, result_text(refused))
+        call("plan_import", refresh=True)
+        call("verify_gate", code=2, json=True)
+        self.assertFalse((self.project / "new").exists())
+        (self.project / "new").write_text("present")
+        call("plan_verify", id="1")
+        call("verify_gate", json=True)
+        call("step", id="1", status="completed", result="Checked current marker")
+        self.assertEqual(file.read_bytes(), source)
+
+        call("campaign_start", goal="Keep marker current", plan="demo-godaudits", ordered=True)
+        file.write_text(file.read_text().replace("Acceptance: exists", "Acceptance: current"))
+        self.assertIn('"ask_human"', call("attention", json=True))
+        call("plan_import", code=1, refresh=True, step=1)
+        call("plan_import", refresh=True, step=1, human_input="Reopen the marker task for review")
+        call("campaign_advance", code=1, result="Old marker")
+        call("plan_verify", id="1")
+        call("campaign_advance", result="Verified current marker")
+
     def test_ordered_scope_flags_and_advance_through_typed_tools(self):
         git_env = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
                    "XDG_CONFIG_HOME": str(self.home)}

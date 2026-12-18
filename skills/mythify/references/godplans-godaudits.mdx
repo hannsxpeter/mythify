@@ -38,13 +38,21 @@ rules embedded in each artifact. Mythify holds the executed evidence trail.
 
 1. `mythify plan import --source godplans`
 2. `mythify step N in_progress`
-3. `mythify verify run "<the step's verify command>" --claim "GP-201 ..."`
+3. Review the current command and authorization, then `mythify plan verify N`.
 4. `mythify step N completed "verify run exit 0: ..."`
 5. Flip the checkbox in the artifact yourself, per its embedded rules, in the
    same working session; Mythify does not do this for you.
 
 Re-importing the same artifact is refused while a prior import exists; archive
 the old plan first or pass `--name` for a fresh copy.
+
+When acceptance or verification changes, review the source by task ID and
+use `mythify plan import --refresh --step N`. This updates the same step
+without running its verifier. Old evidence cannot satisfy the changed task.
+Check authorization before executing the reviewed command. An unavailable,
+superseded, ambiguous or unverifiable task needs source review. The upstream
+owner controls edits. Reopening an ordered checkpoint needs the person's
+own words via `--human-input TEXT`. Reverify the reopened steps in order.
 
 ## MDX safety for anything Mythify emits near these artifacts
 

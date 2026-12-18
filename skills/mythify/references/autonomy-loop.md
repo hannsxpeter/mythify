@@ -116,3 +116,23 @@ completion.
 
 Archive plans when their goal is verified done; a clean `status` is part of
 orienting the next session.
+
+## On a long thread
+
+A host with turn hooks may call `mythify attention --changes --cursor SESSION`
+once across all installed skills in an initialized workspace. It compares
+the selected task, its named check and imported requirements locally. It
+never scans Git or the verification history. Empty output means there is no
+new warning. It cannot prove a check passed.
+
+On hosts without this hook, and before consequential actions on every host,
+compare the latest request with `mythify attention --json` and inspect the
+affected inputs. A summary request ends with `mythify status --brief`. Only
+resume the task the user still wants. Review the upstream source before an
+in-place import refresh. Confirm that the current request authorizes a saved
+command before executing it. Never infer approval from a previous handoff.
+
+An ongoing session can use `mythify prompt next --delta --cursor SESSION`
+to receive a baseline and later changes. Supply `--reset` after losing
+context. Separate conversations need separate cursor names. A lesson is
+advice. Check the result independently before claiming progress.

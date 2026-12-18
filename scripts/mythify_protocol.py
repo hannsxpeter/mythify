@@ -5,7 +5,7 @@ never tune silently. It is pinned to a digest embedded here; `protocol check`
 compares the source protocol and every drop-in against it and fails loudly on
 drift. AGENTS.md is the canonical full copy. CLAUDE.md is accepted as the
 generated pointer, whose `@AGENTS.md` line imports AGENTS.md, or as a legacy
-full copy. A pointer must match pointer_copy() exactly, apart from trailing
+full copy. Pointers must match a known generated form, apart from trailing
 whitespace and line endings, so no rule can ride beside the import unchecked.
 A leftover .cursorrules is a legacy full copy Mythify no longer generates; it
 is checked and labeled as such. scripts/build_variants.py imports the pointer
@@ -20,7 +20,7 @@ from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parent
-PROTOCOL_SOURCE_SHA256 = "eb29f6e57cc729344559206252150c8bd88996fb776d343f361d2fcc07a15084"
+PROTOCOL_SOURCE_SHA256 = "b245f880cba8958ab6c1fb4ef26bd7da464c497eff6151715d4906c94f6282c6"
 PROTOCOL_HASH_PREFIX = "<!-- Mythify protocol-sha256: "
 CANONICAL_COPY_NAME = "AGENTS.md"
 POINTER_IMPORT_LINE = "@" + CANONICAL_COPY_NAME
@@ -78,6 +78,11 @@ def default_protocol_check_paths():
 
 def pointer_copy():
     """Return the exact pointer text build_variants.py writes to CLAUDE.md."""
+    return POINTER_IMPORT_LINE + "\n"
+
+
+def legacy_pointer_copy():
+    """The exact pre-7.3 pointer also remains valid."""
     return GENERATED_HEADER + "\n\n" + POINTER_IMPORT_LINE + "\n\n" + POINTER_SENTENCE + "\n"
 
 
@@ -113,7 +118,7 @@ def protocol_pointer_check(path, text, result):
     target_result = protocol_copy_check(target)
     result["actual"] = target_result["actual"]
     result["target_status"] = target_result["status"]
-    if normalize_pointer(text) != normalize_pointer(pointer_copy()):
+    if normalize_pointer(text) not in (normalize_pointer(pointer_copy()), normalize_pointer(legacy_pointer_copy())):
         # Anything beside the import line is unchecked protocol text.
         result["status"] = "pointer_drift"
     elif target_result["status"] == "missing_file":

@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/hannsxpeter/mythify/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://www.npmjs.com/package/@hxp-tools/mythify"><img alt="npm" src="https://img.shields.io/npm/v/@hxp-tools/mythify.svg"></a>
-  <a href="CHANGELOG.md"><img alt="version" src="https://img.shields.io/badge/version-7.2.1-blue"></a>
+  <a href="CHANGELOG.md"><img alt="version" src="https://img.shields.io/badge/version-7.3.0-blue"></a>
   <a href="skills/mythify/SKILL.md"><img alt="agent skills" src="https://img.shields.io/badge/Agent%20Skills-compatible-2f6fed"></a>
   <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-blue"></a>
 </p>
@@ -95,6 +95,7 @@ command that proves you earned it.
 | Clean Clear | Every step of a plan closed on its own check | `mythify plan show` |
 | Lorekeeper | Record a surprise with `lesson add` | `mythify lesson list` |
 | Continue? | A new session resumes from `.mythify/` | `mythify status` |
+| Catch up | See current work and what changed | `mythify status --brief` |
 | Campaigner | Advance a plan through the strict gate | `mythify campaign status` |
 
 ---

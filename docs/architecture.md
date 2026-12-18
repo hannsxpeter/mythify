@@ -57,6 +57,9 @@ table, so no module imports the entry point.
 | `mythify_review_cover.py` | `review_covers_current_source`: the review, if any, that covers the source now |
 | `mythify_path_risk.py` | the high-risk completion check, the step start stamp, `route` diff risk |
 | `mythify_lineage.py` | typed parent references and current, stale, missing, or unknown status |
+| `mythify_import_guard.py`, `mythify_plan_verification.py` | imported task comparison and stored verifier dispatch |
+| `mythify_attention.py`, `mythify_updates.py` | next action, acknowledgements, turn checks and prompt updates |
+| `mythify_learning.py` | lesson evidence, intervention history and recurring failures |
 | `mythify_plan_import.py`, `mythify_godfiles.py` | read-only godplans and godaudits parsing and `plan import` |
 | `mythify_classification.py` | deterministic task classification from `protocol/classification-rules.json` |
 | `mythify_router.py` | `route` selection and `prompt` packets |
@@ -78,7 +81,7 @@ Data files in `protocol/`:
 Generated files are never edited by hand. `scripts/build_variants.py` reads
 `protocol/PROTOCOL.md` and writes `AGENTS.md` (a generated header line, a
 `<!-- Mythify protocol-sha256: ... -->` line, a blank line, the full body),
-`CLAUDE.md` (the header, `@AGENTS.md`, one sentence, from
+`CLAUDE.md` (the single line `@AGENTS.md` from
 `mythify_protocol.pointer_copy()`, the text `protocol check` compares
 against), and the `PROTOCOL_SOURCE_SHA256` constant in
 `scripts/mythify_protocol.py`; `--check` writes nothing and exits 1 on drift.
@@ -119,6 +122,7 @@ lessons and is never a project workspace.
 |-- reviews/<slug>.json
 |-- checks.json                    named checks for verify check
 |-- reports/<cursor>.json
+|-- reports/{attention,prompt,turn}.<cursor>.json   optional per-consumer markers
 |-- verification-artifacts/<verification id>/stdout.txt, stderr.txt, trial.json (trial compare only)
 |-- logs/archive/<log stem>-<YYYYMMDDHHMMSS>.jsonl
 `-- locks/jsonl-<digest>.lock/     transient JSONL write lock
@@ -325,17 +329,18 @@ hash chain still links, and leaves every verification artifact in place.
   missing piece warns; on a `strict_context` plan it refuses (exit 1).
   With no commit to compare against (an unborn repository, or a step that
   started without one) every tracked and untracked file counts as changed.
-  Outside git the check is skipped. `MYTHIFY_RISK_GATE=0` waives it.
+  Reopened high-risk steps carry their risk paths forward even outside Git.
+  They require fresh approval regardless of `MYTHIFY_RISK_GATE`.
 - Strict gate. `step ID completed RESULT` needs a non-empty RESULT and, unless
   `MYTHIFY_REQUIRE_VERIFIED_STEP` is `0`, `false`, `no`, or `off`, an executed
   record with `verified: true` and exit 0, recorded after the step's anchor,
   carrying this plan and step id (context-free records from older versions
   still match on a non-imported plan), and running the stored
   `verify_command` exactly. A waived completion is stamped
-  `strict_gate_waived: true` with a warning. Only the latest run of each
-  command after the anchor counts, whatever plan, step, ticket, review, or
-  outcome it is stamped to, so a pass followed by a failing run of the same
-  command is refused until the command passes again. When the commit or
+  `strict_gate_waived: true` with a warning. A later failure of the same
+  command after the anchor cancels a pass in any scope. Under strict context
+  only a new pass on the same step restores it. A pass on another step cannot
+  replace the original proof or its source revision. When the commit or
   worktree digest moved after the passing run, completion warns, and on an
   imported (`strict_context`) plan it refuses. The digest leaves the resolved
   state directory out, so ledger writes never move it. The test-count baseline
@@ -353,7 +358,8 @@ hash chain still links, and leaves every verification artifact in place.
   when no count was read (a per-package `[no test files]` line never counts: the
   record keeps only an output tail), is refused in every plan with or without a baseline
   (`zero_tests` on the verdict); `--accept-test-drop` never waives it, and only
-  the global `MYTHIFY_REQUIRE_VERIFIED_STEP=0` opt-out bypasses the evaluator.
+  the `MYTHIFY_REQUIRE_VERIFIED_STEP=0` opt-out only applies to eligible
+  steps. Imported steps and ordered campaigns still require evidence.
 - Named checks. `.mythify/checks.json` is `{"schema_version": 1, "checks":
   {NAME: {"command", "description", "updated"}}}` with names matching
   `[a-z0-9-]+`. `verify check NAME` runs the command through the same runner as
@@ -374,10 +380,12 @@ hash chain still links, and leaves every verification artifact in place.
 - Gate command. `verify gate [--plan NAME] [--json]` runs
   `evaluate_step_evidence` for each in-progress step, with no test-drop reason
   and no human input, and never executes a command or writes state. It exits 0
-  when nothing is in flight or every in-progress step is accepted (a stale
-  pass, a zero-test run, a strict-context test-count drop, and a strict-context high-risk step
-  without its review or human input all count as not accepted), and 2
-  otherwise, with a failure line and a next-command line per step on stderr.
+  when campaign scope and imported requirements hold and every in-progress
+  step is accepted. The gate checks completed and active imports and the next
+  step when idle. A changed or unavailable requirement, stale evidence or
+  a zero-test run exits 2. Strict plans also reject a test-count drop or a
+  high-risk step missing review or approval. Failures include a reason and
+  next action on stderr.
   It ignores `MYTHIFY_REQUIRE_VERIFIED_STEP=0`: a hook asks whether evidence
   exists, not whether the session waived the rule. With no active plan pointer
   it exits 0; a `--plan` or active pointer that names a missing or unreadable
@@ -489,9 +497,9 @@ versions are `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and
 | Variable | Effect |
 | --- | --- |
 | `MYTHIFY_DIR` | state directory; skips upward discovery |
-| `MYTHIFY_REQUIRE_VERIFIED_STEP` | `0`, `false`, `no`, or `off` waives the strict gate (stamped, warned) |
-| `MYTHIFY_RISK_GATE` | `0`, `false`, `no`, or `off` waives the high-risk path check at step completion, even under strict context (stamped `risk_gate_waived`, warned) |
-| `MYTHIFY_REQUIRE_HUMAN_INPUT` | `0`, `false`, `no`, or `off` waives human gates (stamped, warned) |
+| `MYTHIFY_REQUIRE_VERIFIED_STEP` | `0`, `false`, `no`, or `off` waives the strict gate on eligible steps only. Imported steps and ordered campaigns still require evidence |
+| `MYTHIFY_RISK_GATE` | `0`, `false`, `no`, or `off` waives the high-risk path check at step completion, except on reopened steps with previous high-risk paths |
+| `MYTHIFY_REQUIRE_HUMAN_INPUT` | `0`, `false`, `no`, or `off` waives eligible map gates (stamped, warned). Ordered import recovery still needs human authorization |
 | `MYTHIFY_DISABLE_RUN` | `1` makes every command runner refuse and exit 2; so does any value other than empty, `0`, `false`, `no`, or `off` (case and surrounding space ignored), so a malformed value fails closed |
 | `MYTHIFY_REUSE_ENV` | comma-separated environment variable names whose values join `provenance.environment_digest`, so changing one stops `--reuse` from matching |
 | `MYTHIFY_VERIFY_MAX_OUTPUT_BYTES` | output cap per run, default 16 MiB; a run over the cap fails |
@@ -730,3 +738,48 @@ stdout cannot be parsed as evidence. Path isolation is advisory: operating
 system separation of subjects from the controller is the host's job.
 `campaign learn --verification` cites such records without making learning
 evidence.
+
+
+### 2026-12-18: use the current task for catch-up and continuation
+
+A checked import used to advance after its upstream verifier changed in a
+project without Git. The imported step now compares its source ID, acceptance
+and command with the live task. The comparison ignores checkbox, counter,
+session note and unrelated task edits. Git provenance and campaign scope
+still apply independently. `plan import --refresh` updates the existing step,
+renews its verification anchor and assigns a random `import_revision`. Only
+runs with that revision count after refresh. Historical evidence remains in
+the ledger. Explicitly reopening a changed completed step saves its previous
+record in `previous_import_completions`. Reopening an ordered checkpoint
+requires the person's authorization. `campaign.import_recoveries` records the
+decision, changed definition digest and IDs. Later interrupted attempts move
+to `previous_import_attempts`. The checkpoint stays in place and each reopened
+step needs fresh evidence. Prior high-risk paths still require review and
+approval. With a standard `.mythify` directory, project-relative paths resolve
+from the workspace root. New imports keep absolute paths for external
+artifacts and custom state directories with a different name. See [the recovery example](guide.md#catch-up-and-continuation).
+
+The step gate supplies the relevant passing, failing or diagnostic record.
+The read-only `attention` view derives the plan, step, task ID, criteria,
+evidence IDs, reason, action and next command. Its fingerprint changes with
+the relevant attempt, evidence or requirement. CLI and MCP share this view.
+`status --brief` shows the goal, progress and current decision. Campaign
+watch includes the current verdict, so a failed check can wake the host
+without a plan edit. The host retains control over execution and delivery.
+Inspection leaves damaged JSON in place.
+
+Version 1 report cursors keep separate delivery and acknowledgement state.
+`turn` tracks the selected task definition and upstream issue digests.
+`prompt` tracks the session focus, task fingerprint, decision map, outcome,
+constraints and per-lesson hashes. Lost context requires a new baseline.
+`attention` stores the last explicitly acknowledged fingerprint, reason and
+time for a consumer. These atomic files never participate in verification.
+A cursor holds no independent copy of step progress.
+
+Local lesson files may include an ID, original words, rule, applicability,
+plan, step ID, status and pinned evidence references. Older records are
+read as proposals. Acceptance requires a matching passing executed record.
+Reflections may identify a failed check by ID and revision, and record an
+intervention. Metrics join matching runs in ledger order and check saved
+artifacts. A later passing run describes sequence only. The existing
+[trial evaluator](trials.md) judges proposed changes to instructions.

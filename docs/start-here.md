@@ -193,9 +193,8 @@ None of these are needed on day one:
   risk sits outside the diff.
 - `lineage`, `prompt`, `loop-fit`, `history`, `logs compact`, and
   `plan import`.
-- `MYTHIFY_REQUIRE_VERIFIED_STEP=0`. It turns off the evidence gate, and the
-  waiver is stamped on every step it touches. Leave it alone unless you know
-  exactly what you are giving up.
+- `MYTHIFY_REQUIRE_VERIFIED_STEP=0` records a waiver on eligible steps.
+  Imported steps always need executed evidence.
 
 Every command takes `--help`. The full list is in [commands.md](commands.md).
 

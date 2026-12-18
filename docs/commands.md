@@ -19,10 +19,11 @@ refusal or failure, 2 a recorded unverified verdict, 64 a usage error.
 - `init`: Create ./.mythify with subdirectories and an empty memory.json.
 - `protocol`: Protocol copy checks.
 - `status`: Orient: active plan, outcome, and map, evidence breakdown, and attention items.
+- `attention`: Read the next action for the current step without running its verifier.
 - `history`: Show a read-only verification history.
 - `report`: Show a chat-ready live work report from durable Mythify events.
 - `route`: Choose the next workflow route from prompt text and durable state.
-- `prompt`: Render read-only workflow prompt packets.
+- `prompt`: Render workflow prompt packets. Only explicit deltas update a cursor.
 - `map`: Chart and work a wayfinding decision map.
 - `lineage`: Attach and inspect typed artifact lineage.
 - `review`: Record blast-radius safety cases and findings reviews.
@@ -203,7 +204,7 @@ Options:
 ## status
 
 ```text
-mythify status [--recent RECENT] [--json]
+mythify status [--recent RECENT] [--json] [--brief]
 ```
 
 Read-only orientation: the active plan with step icons and the next pending step, the active outcome and map, counts, the executed and attested evidence breakdown, recent verification records, and attention items (failed checks, no-op or zero-test passes, ledger chain breaks, legacy opt-outs, stale or drifted outcome evidence) sorted with issues before warnings.
@@ -212,6 +213,24 @@ Options:
 
 - `--recent RECENT`: Number of recent verification records and attention items to show. Defaults to 5.
 - `--json`: Print JSON.
+- `--brief`: Catch up on current work, evidence and the next decision.
+
+## attention
+
+```text
+mythify attention [--plan PLAN] [--cursor CURSOR] [--changes] [--ack FINGERPRINT] [--reason REASON] [--json]
+```
+
+Inspect a plan and its evidence. An explicit acknowledgement or --changes writes a report cursor. Neither changes the plan or a gate.
+
+Options:
+
+- `--plan PLAN`: Plan name. Defaults to the active plan.
+- `--cursor CURSOR`: Consumer name. Suppress acknowledged text until the action changes.
+- `--changes`: Lightweight turn check. Warn once about a changed task definition. Requires --cursor. Does not evaluate evidence or run a command.
+- `--ack FINGERPRINT`: Acknowledge this exact recommendation for --cursor.
+- `--reason REASON`: Record why the consumer handled this recommendation.
+- `--json`: Print JSON including the fingerprint.
 
 ## history
 
@@ -242,7 +261,7 @@ Options:
 - `--cursor CURSOR`: Report cursor name. Defaults to default.
 - `--peek`: Do not advance the report cursor.
 - `--mark`: Advance the report cursor to the latest event without showing old events.
-- `--metrics`: Show read-only flow metrics per step and in total; never moves the cursor.
+- `--metrics`: Show read-only flow metrics, intervention history, and lesson counts.
 - `--json`: With --metrics, print JSON.
 - `--plan PLAN`: With --metrics, limit to one plan.
 
@@ -345,7 +364,7 @@ Options:
 ### prompt next
 
 ```text
-mythify prompt next [--goal GOAL] [--verify VERIFY] [--json]
+mythify prompt next [--goal GOAL] [--verify VERIFY] [--json] [--delta] [--cursor CURSOR] [--reset]
 ```
 
 Select and render the next useful prompt packet.
@@ -355,6 +374,9 @@ Options:
 - `--goal GOAL`: Optional host goal to include in the packet.
 - `--verify VERIFY`: Optional verifier command to include in the packet.
 - `--json`: Print JSON.
+- `--delta`: Emit a baseline, then changes only. Requires --cursor.
+- `--cursor CURSOR`: Independent session cursor for --delta. Use one per ongoing conversation.
+- `--reset`: Rebuild the --delta baseline after context loss.
 
 ## map
 
@@ -845,7 +867,7 @@ Options:
 ### plan import
 
 ```text
-mythify plan import [--source {godplans,godaudits}] [--name NAME] [path]
+mythify plan import [--source {godplans,godaudits}] [--name NAME] [--refresh] [--plan PLAN] [--step STEP] [--human-input HUMAN_INPUT] [path]
 ```
 
 Convert godplans or godaudits checkbox tasks into a Mythify plan. Each step keeps the task's exact Verify command, and completion requires that verification to pass while the step is in progress. Every task imports as a pending step, including one already checked in the artifact: a checked box is not executed evidence. Mythify never edits the artifact: checkbox flips stay with the executing agent per the artifact's embedded rules.
@@ -858,6 +880,10 @@ Options:
 
 - `--source {godplans,godaudits}`: Artifact kind when the path does not make it obvious.
 - `--name NAME`: Plan name; defaults to the artifact name plus the source kind.
+- `--refresh`: Refresh requirements of the selected imported step in place, without executing anything.
+- `--plan PLAN`: Plan to refresh; defaults to the active plan.
+- `--step STEP`: Step ID to refresh; defaults to in-progress or next step.
+- `--human-input HUMAN_INPUT`: The person's own words approving ordered recovery.
 
 ### plan add-step
 
@@ -946,7 +972,7 @@ Arguments:
 mythify step [--plan PLAN] [--accept-test-drop REASON] [--human-input TEXT] id status [result]
 ```
 
-Update step ID to STATUS (pending, in_progress, completed, failed, skipped). completed and failed require the RESULT argument: evidence or a failure description. By default, completed also requires a passing verify run recorded for this step since it started; a later failing run of the same command cancels an earlier pass, whatever step or ticket it was recorded for. Set MYTHIFY_REQUIRE_VERIFIED_STEP=0 only for legacy prose-only completion. Prints the next pending step afterward.
+Update step ID to STATUS (pending, in_progress, completed, failed, skipped). completed and failed require the RESULT argument: evidence or a failure description. By default, completed also requires a passing verify run recorded for this step since it started; a later failing run of the same command cancels an earlier pass, whatever step or ticket it was recorded for. Set MYTHIFY_REQUIRE_VERIFIED_STEP=0 only for legacy prose-only completion. Imported steps still require executed evidence. Prints the next pending step afterward.
 
 Arguments:
 
@@ -1020,7 +1046,7 @@ Record and list lessons (project store, or global with --global).
 ### lesson add
 
 ```text
-mythify lesson add [--tags TAGS] [--global] title detail
+mythify lesson add [--tags TAGS] [--global] [--original-words ORIGINAL_WORDS] [--rule RULE] [--applicability APPLICABILITY] [--plan PLAN] [--step STEP] [--evidence ID] [--status {proposed,accepted,disabled,superseded}] title detail
 ```
 
 Record a lesson in the project store, or the global store with --global.
@@ -1034,11 +1060,18 @@ Options:
 
 - `--tags TAGS`: Comma-separated tags, for example: a,b.
 - `--global`: Store in the global lessons store (~/.mythify/lessons).
+- `--original-words ORIGINAL_WORDS`: Original words to preserve alongside the lesson.
+- `--rule RULE`: Distilled rule for future work.
+- `--applicability APPLICABILITY`: Describe when the lesson applies.
+- `--plan PLAN`: Limit the lesson to a local plan slug.
+- `--step STEP`: Limit the lesson to this step ID in --plan.
+- `--evidence ID`: Pin a local executed verification ID. Repeat to cite more checks. Repeatable.
+- `--status {proposed,accepted,disabled,superseded}`: Record an explicit lesson status (default: proposed).
 
 ### lesson list
 
 ```text
-mythify lesson list [--tag TAG] [--scope {project,global,all}]
+mythify lesson list [--tag TAG] [--scope {project,global,all}] [--status {proposed,accepted,disabled,superseded}] [--json]
 ```
 
 List lessons labeled (project) or (global); filter with --tag and --scope.
@@ -1047,6 +1080,25 @@ Options:
 
 - `--tag TAG`: Only lessons carrying this tag.
 - `--scope {project,global,all}`: Which store to list (default: all).
+- `--status {proposed,accepted,disabled,superseded}`: Only lessons with this status.
+- `--json`: Print records as JSON.
+
+### lesson status
+
+```text
+mythify lesson status [--evidence ID] id {proposed,accepted,disabled,superseded}
+```
+
+Set the status of a project lesson by ID.
+
+Arguments:
+
+- `id`: Lesson ID from lesson list.
+- `{proposed,accepted,disabled,superseded}`: Status to record.
+
+Options:
+
+- `--evidence ID`: Replace the evidence references with these local verification IDs. Repeatable.
 
 ## logs
 
@@ -1131,7 +1183,7 @@ Options:
 mythify verify gate [--plan PLAN] [--json]
 ```
 
-Read-only check for host hooks. Judges each in-progress step of the active (or named) plan with the same rules as step completed, including stale evidence, a test-count drop and a high-risk change under strict context. Also checks scoped campaign paths, even with no step open. Never runs a verifier or writes state. Exits 0 when scope holds and every in-progress step is verified, 2 for a scope violation or a step without acceptable evidence, and 1 when the active or named plan or campaign scope cannot be inspected.
+Read-only check for host hooks. Judges each in-progress step of the active (or named) plan with the same rules as step completed, including stale evidence, a test-count drop and a high-risk change under strict context. Also checks scoped campaign paths, even with no step open. Checks completed imports and, when idle, the next imported step. Never runs a verifier or writes state. Exits 0 when the checks pass, 2 for a scope violation, a changed or unavailable requirement or missing evidence, and 1 when the active or named plan or campaign scope cannot be inspected.
 
 Options:
 
@@ -1141,7 +1193,7 @@ Options:
 ## reflect
 
 ```text
-mythify reflect [--action ACTION] [--outcome OUTCOME] [--observation OBSERVATION] [--next NEXT] [--root-cause ROOT_CAUSE] [--lesson LESSON] [json]
+mythify reflect [--action ACTION] [--outcome OUTCOME] [--observation OBSERVATION] [--next NEXT] [--root-cause ROOT_CAUSE] [--lesson LESSON] [--failed-check ID] [--intervention INTERVENTION] [json]
 ```
 
 Record a structured reflection as JSON or flags.
@@ -1157,7 +1209,9 @@ Options:
 - `--observation OBSERVATION`: What actually happened.
 - `--next NEXT`: The next action to take.
 - `--root-cause ROOT_CAUSE`: Root cause, if known.
-- `--lesson LESSON`: Lesson to auto-record as a project lesson.
+- `--lesson LESSON`: Lesson to record as a proposed project lesson.
+- `--failed-check ID`: Link an intervention to the latest matching failed plan step verification.
+- `--intervention INTERVENTION`: What changed after the failed check (defaults to --action).
 
 ## summary
 
