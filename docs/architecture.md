@@ -70,6 +70,15 @@ table, so no module imports the entry point.
 | `mythify_protocol.py` | `protocol check`, the embedded protocol digest, the CLAUDE.md pointer text |
 | `mythify_runtime_helpers.py` | timestamps, slugs, output redaction, `ChildTerminationGuard` |
 | `mythify_mcp.py` | the MCP stdio server |
+| `mythify_doctor.py` | the read-only diagnostic report, exit status and optional isolated MCP probe |
+| `mythify_doctor_runtime.py` | manifest, runtime, launcher and older installation checks |
+| `mythify_doctor_hosts.py` | skill directories and local MCP settings for hosts listed in `scripts/host_paths.json` |
+
+The host catalog describes discovery paths and file formats. The doctor
+reads settings as data and never starts a host or executes a configured
+command. The optional probe runs the current Mythify CLI with a temporary
+home and workspace. The installer's file hashes support drift detection.
+Uninstall still relies on launcher hashes and ownership markers.
 
 Data files in `protocol/`:
 
@@ -489,7 +498,7 @@ versions are `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and
 | --- | --- |
 | 0 | success, or a verified check |
 | 1 | refusal or failure: no workspace, bad input, a gate refused, a record not found |
-| 2 | unverified: a check ran and failed, an outcome is not met, `verify gate` found an in-progress step without accepted evidence, `trial compare` rejected a candidate or its evaluator run failed, or `MYTHIFY_DISABLE_RUN=1` refused to run |
+| 2 | A check failed, an outcome is unmet, `verify gate` found missing evidence, `trial compare` rejected a candidate or its evaluator run failed, `MYTHIFY_DISABLE_RUN=1` blocked execution, or `doctor` found errors or strict warnings |
 | 64 | usage error from the argument parser |
 | 124 | MCP only: the call timed out and was terminated |
 | 130, 143 | the CLI received SIGINT or SIGTERM while a verify child ran |

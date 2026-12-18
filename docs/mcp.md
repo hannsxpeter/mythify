@@ -160,6 +160,15 @@ terminal or ask the thread's agent to run it from that checkout.
 
 ## Check it from a terminal
 
+Run [`mythify doctor --probe`](guide.md#check-an-installation) to check
+local host settings and test the current server in a temporary workspace.
+The scan includes OpenCode JSON and JSONC settings and
+`~/.gemini/settings.json` alongside the hosts in the table.
+For T3 Code, it can match a project
+override by path or an explicit `MYTHIFY_DIR`. It skips overrides it
+cannot associate with this project. To test the installed launcher with
+your actual project, use the command below.
+
 The server answers each request line and exits when stdin closes:
 
 ```bash
@@ -183,7 +192,7 @@ A typed tool's name is the command path joined with `_`, with `-` turned into
 
 | Group | Typed tools |
 | :--- | :--- |
-| Orient | `init`, `status`, `attention`, `prompt_next`, `report`, `route` |
+| Orient | `init`, `status`, `doctor`, `attention`, `prompt_next`, `report`, `route` |
 | Plans | `plan_import`, `plan_create`, `plan_add_step`, `plan_verify`, `plan_show`, `step` |
 | Campaigns | `campaign_start`, `campaign_status`, `campaign_prompt`, `campaign_advance`, `campaign_learn`, `prompt_campaign` |
 | Evidence | `verify_gate`, `verify_run`, `verify_claim`, `reflect` |
@@ -239,7 +248,7 @@ code:
 | Exit code | Meaning | `isError` |
 | :--- | :--- | :--- |
 | 0 | Success. | false |
-| 2 | An unverified verdict: the check ran and failed, or `MYTHIFY_DISABLE_RUN` blocked the check (nothing ran and nothing was recorded). This is a valid result, not a tool error. | false |
+| 2 | A verification failed, `MYTHIFY_DISABLE_RUN` blocked it, or `doctor` reported errors or strict warnings. | false |
 | 1 | Refusal or failure, for example `step` completed without a passing `verify run`, or `map_resolve` on a human-in-the-loop ticket without `human_input`. | true |
 | 64 | Usage error from the CLI's argument parser. | true |
 | 124 | The call hit `MYTHIFY_MCP_CALL_TIMEOUT` and was stopped. | true |

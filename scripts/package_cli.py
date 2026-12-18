@@ -67,6 +67,7 @@ def artifact_files(repo_root):
         repo_root / "README.md",
         repo_root / "scripts" / "install_user.sh",
         repo_root / "scripts" / "mythify.py",
+        repo_root / "scripts" / "host_paths.json",
         repo_root / "scripts" / "check_prose_quality.py",
     }
     files.update(repo_root / relative for relative in STANDALONE_DOCS)

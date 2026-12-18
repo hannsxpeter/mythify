@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `mythify doctor` checks launchers, runtime files, old installs, skills
+  and local host settings without changing them. Use `--probe` to test
+  Mythify's MCP server, `--json` for a structured report and `--strict` to
+  fail on warnings. MCP clients can call the same `doctor` tool.
+- New installations save runtime and skill hashes in the existing
+  ownership manifest. Older manifests still work.
+
 ## [7.3.1] - 2026-12-18
 
 ### Added

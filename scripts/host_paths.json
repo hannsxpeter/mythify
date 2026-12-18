@@ -1,0 +1,107 @@
+{
+  "locations": {
+    "claude": ["CLAUDE_CONFIG_DIR", "~/.claude"],
+    "codex": ["CODEX_HOME", "~/.codex"],
+    "config": ["XDG_CONFIG_HOME", "~/.config"],
+    "appdata": ["APPDATA", null]
+  },
+  "skill_roots": [
+    "~/.agents/skills",
+    "{claude}/skills",
+    "{codex}/skills",
+    "~/.cursor/skills",
+    "~/.gemini/antigravity/skills",
+    "~/.grok/skills",
+    "{config}/opencode/skills"
+  ],
+  "hosts": [
+    {
+      "name": "Claude Code",
+      "commands": ["claude"],
+      "detect": ["{claude}"],
+      "configs": [
+        {"path": "~/.claude.json", "scope": "project_map"},
+        {"path": "{claude}/.claude.json", "scope": "project_map"},
+        {"path": "{project}/.mcp.json"}
+      ]
+    },
+    {
+      "name": "Claude Desktop",
+      "commands": [],
+      "detect": ["/Applications/Claude.app", "~/Library/Application Support/Claude"],
+      "configs": [
+        {"path": "~/Library/Application Support/Claude/claude_desktop_config.json"},
+        {"path": "{appdata}/Claude/claude_desktop_config.json"}
+      ]
+    },
+    {
+      "name": "Codex",
+      "commands": ["codex"],
+      "detect": ["{codex}", "/Applications/Codex.app"],
+      "configs": [
+        {"path": "{codex}/config.toml"},
+        {"path": "{project}/.codex/config.toml"}
+      ]
+    },
+    {
+      "name": "Grok Build (Cursor)",
+      "commands": ["cursor", "grok"],
+      "detect": ["~/.cursor", "~/.grok", "/Applications/Cursor.app", "/Applications/Grok Build.app"],
+      "configs": [
+        {"path": "~/.cursor/mcp.json"},
+        {"path": "{project}/.cursor/mcp.json"},
+        {"path": "~/.grok/config.toml"},
+        {"path": "{project}/.grok/config.toml"}
+      ]
+    },
+    {
+      "name": "Antigravity",
+      "commands": ["agy", "antigravity"],
+      "detect": ["~/.gemini/antigravity", "~/.gemini/antigravity-cli", "/Applications/Antigravity.app"],
+      "configs": [
+        {"path": "~/.gemini/config/mcp_config.json"},
+        {"path": "~/.gemini/antigravity-cli/mcp_config.json"},
+        {"path": "{project}/.agents/mcp_config.json"}
+      ]
+    },
+    {
+      "name": "OpenCode",
+      "commands": ["opencode"],
+      "detect": ["{config}/opencode", "~/.opencode", "/Applications/OpenCode.app"],
+      "configs": [
+        {"path": "{config}/opencode/opencode.json", "servers": "mcp"},
+        {"path": "{config}/opencode/opencode.jsonc", "servers": "mcp"},
+        {"path": "{project}/opencode.json", "servers": "mcp"},
+        {"path": "{project}/opencode.jsonc", "servers": "mcp"},
+        {"path": "{project}/.opencode/opencode.json", "servers": "mcp"},
+        {"path": "{project}/.opencode/opencode.jsonc", "servers": "mcp"}
+      ]
+    },
+    {
+      "name": "Gemini CLI",
+      "commands": ["gemini"],
+      "detect": ["~/.gemini/settings.json", "~/.gemini/GEMINI.md"],
+      "configs": [
+        {"path": "~/.gemini/settings.json"},
+        {"path": "{project}/.gemini/settings.json"}
+      ]
+    },
+    {
+      "name": "Kimi Code",
+      "commands": ["kimi"],
+      "detect": ["~/.kimi-code"],
+      "configs": [
+        {"path": "~/.kimi-code/mcp.json"},
+        {"path": "{project}/.kimi-code/mcp.json"}
+      ]
+    },
+    {
+      "name": "T3 Code",
+      "commands": ["t3"],
+      "detect": ["~/.t3/userdata/providers", "/Applications/T3 Code.app"],
+      "configs": [
+        {"path": "~/.t3/userdata/settings.json", "scope": "project_overrides"}
+      ]
+    }
+  ]
+}

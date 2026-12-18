@@ -36,6 +36,9 @@ named. Add `~/.local/bin` to your `PATH` if the installer warns about it.
 No install? Run `python3 /path/to/mythify/scripts/mythify.py COMMAND` from your
 project directory instead of `mythify COMMAND`.
 
+If a host cannot find Mythify, run [`mythify doctor`](guide.md#check-an-installation)
+from the project root. It also works before `mythify init`.
+
 If your project has no agent instructions, find the matching tag on the
 [releases page](https://github.com/hannsxpeter/mythify/releases). Copy
 `AGENTS.md` from that release's CLI archive into the project root.

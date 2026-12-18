@@ -326,6 +326,28 @@ class TestDenylistEntriesFire(unittest.TestCase):
             ["sonnet", "model_router"],
         )
 
+    def test_doctor_catalog_permits_only_host_literals_in_their_own_file(self):
+        path = "scripts/host_paths.json"
+        for label in ('"Grok Build (Cursor)"', '"~/.grok/config.toml"', '"Gemini CLI"', '"~/.gemini/settings.json"'):
+            with self.subTest(label=label):
+                self.assertEqual(lint.model_agnostic_hits(label, vendors=False, path=path), [])
+                self.assertTrue(lint.model_agnostic_hits(label, path="scripts/mythify_doctor_hosts.py"))
+        for line in ('"Grok Build (Cursor) Auto"', '"~/.gemini/model.json"', '"Gemini CLI", "model_router"', '"grok-3"'):
+            with self.subTest(line=line):
+                self.assertTrue(lint.model_agnostic_hits(line, vendors=False, path=path))
+
+    def test_only_optional_toml_reader_in_doctor_can_use_newer_stdlib(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "scripts").mkdir()
+            path = "scripts/mythify_doctor_hosts.py"
+            guarded = "try:\n    import tomllib\nexcept ImportError:\n    tomllib = None\n"
+            (root / path).write_text(guarded, encoding="utf-8")
+            self.assertEqual(lint.check_dependencies(root, [path]), [])
+            for code in ("import tomllib\n", guarded + "import tomllib\n", guarded.replace("tomllib", "tomli")):
+                (root / path).write_text(code, encoding="utf-8")
+                self.assertTrue(lint.check_dependencies(root, [path]))
+
     def test_every_routing_identifier_fires(self):
         for name in lint.ROUTING_IDENTIFIERS:
             with self.subTest(name=name):

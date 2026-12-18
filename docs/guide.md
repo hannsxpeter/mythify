@@ -306,6 +306,51 @@ stdio. Every tool runs the CLI underneath, so the evidence rules are identical.
 See [mcp.md](mcp.md) for the config block, where common hosts keep it, the tool
 list, and how exit codes map to tool errors.
 
+## Check an installation
+
+Run `mythify doctor` from the project root to check the current installation
+and the host settings that apply there. It respects `MYTHIFY_DIR` and can
+run before `mythify init`.
+If the launcher is broken or too old, use the absolute path to
+`scripts/mythify.py` in a trusted checkout with the same version.
+
+```bash
+mythify doctor
+mythify doctor --probe
+mythify doctor --json --strict
+```
+
+Start with the first error and its suggested fix. For example, if another
+launcher wins on `PATH`, put your install's `bin` directory first and run
+the check again. The scan leaves your installation, settings and project
+alone. It never deletes old versions or runs a command from a host file.
+
+- **Installation.** Check the manifest, ownership markers, launcher targets,
+  interpreter paths and runtime files. New installs record SHA-256 hashes
+  for the runtime and skills. Older manifests allow fewer content checks.
+  An older version in the same data directory triggers a warning. Check
+  whether any host still needs it before removing it. The scan works
+  offline and makes no comparison with a package registry.
+- **Hosts.** Check installed skills, links and Mythify entries in known
+  user and project [MCP settings](mcp.md). The report distinguishes an
+  absent integration from a settings file it could not safely inspect.
+  Neither counts as a successful MCP check. A malformed file with a
+  recognizable Mythify entry raises a warning. Python 3.11 or newer
+  provides the standard library TOML reader. On older Python versions a
+  detected Mythify TOML table raises a warning. The scan skips dynamic
+  paths and unknown wrappers. It can identify an obsolete MCP target from
+  a versioned install path or a version in a directly configured CLI script.
+- **Local MCP probe.** With `--probe`, the running copy of Mythify starts
+  its own server in a temporary workspace, lists its tools and calls
+  `status`. To confirm that a particular host loaded the configuration,
+  call `status` from that host and check the reported project path.
+
+The exit code is 2 for errors and 0 for a clean scan or warnings alone.
+`--strict` also returns 2 for warnings. Skipped checks never fail a scan.
+`--json` reports `version`, `status`, `summary` counts and a `checks` list.
+Each check includes a code, status, subject, message and suggested remedy.
+Review local paths before sharing a report.
+
 ## Standalone archive, uninstalling, and skills
 
 Download `mythify-cli-VERSION.tar.gz` from a
@@ -317,10 +362,10 @@ source tree always produces the same bytes (`python3 scripts/package_cli.py`).
 ownership manifest records a content hash for each launcher and a per-install
 token in each directory the installer owns (the runtime and each skill
 folder). If a launcher's hash or a directory's token is missing or changed,
-uninstall stops without deleting anything. Files you edit inside an owned
-directory are not hashed: uninstall removes them with the directory, so copy
-out any skill you customized first. Project `.mythify` folders are never
-touched.
+uninstall stops without deleting anything. Only `doctor` checks the hashes
+of individual files inside owned directories. Uninstall removes those
+directories with their contents, so copy out any skill you customized
+first. Project `.mythify` folders are never touched.
 
 The installer also copies four chat skills (`mythify`, `mythify-work`,
 `mythify-route`, `mythify-verify`) into the `skills` folder of each agent

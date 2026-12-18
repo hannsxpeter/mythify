@@ -9,14 +9,16 @@ fails when this file is stale.
 `python3 scripts/mythify.py` with the same arguments.
 
 Global options: `mythify --version` prints the version, and `-h` or
-`--help` after any command prints its help. Exit codes: 0 success, 1
-refusal or failure, 2 a recorded unverified verdict, 64 a usage error.
+`--help` after any command prints its help. Exit code 0 means success,
+1 means refusal or failure, 2 signals a negative verification or
+diagnostic result, and 64 indicates a usage error.
 
 ## Commands
 
 - `campaign`: Continue durable goals through strict plan steps.
 - `trial`: Compare a pinned instruction edit with a pinned evaluator.
 - `init`: Create ./.mythify with subdirectories and an empty memory.json.
+- `doctor`: Check the local Mythify installation and host integrations.
 - `protocol`: Protocol copy checks.
 - `status`: Orient: active plan, outcome, and map, evidence breakdown, and attention items.
 - `attention`: Read the next action for the current step without running its verifier.
@@ -180,6 +182,20 @@ mythify init
 ```
 
 Create ./.mythify with subdirectories and an empty memory.json. If already inside a workspace, print [WARN] and exit 0.
+
+## doctor
+
+```text
+mythify doctor [--json] [--strict] [--probe]
+```
+
+Check the local Mythify installation, workspace, and host integrations without changing them. Exit 2 for errors, or for warnings with --strict.
+
+Options:
+
+- `--json`: Print a JSON report.
+- `--strict`: Exit 2 when any check warns.
+- `--probe`: Test this release's MCP server in a temporary workspace.
 
 ## protocol
 
