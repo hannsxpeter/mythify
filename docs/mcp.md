@@ -82,7 +82,7 @@ host's own documentation.
 | Codex CLI and Codex Desktop | `~/.codex/config.toml` (user) or `.codex/config.toml` (trusted project); `codex mcp add` writes it | TOML |
 | Grok Build (Cursor) | Desktop uses `.cursor/mcp.json` (project) or `~/.cursor/mcp.json` (user). Terminal uses `.grok/config.toml` (project) or `~/.grok/config.toml` (user). | [Desktop JSON and terminal TOML](#agents-window-and-terminal-ui) |
 | T3 Code | **Settings > Tools** with the project selected, or `projectSettingsOverrides` in the environment settings file | [Project-scoped JSON](#t3-code-project-setup) |
-| Antigravity | `.agents/mcp_config.json` (project), `~/.gemini/config/mcp_config.json`, or `~/.gemini/antigravity-cli/mcp_config.json` | JSON, `mcpServers` |
+| Antigravity (`agy`) | `.agents/mcp_config.json` (project), `~/.gemini/config/mcp_config.json`, or `~/.gemini/antigravity-cli/mcp_config.json` | JSON, `mcpServers` |
 | Kimi Code | `.kimi-code/mcp.json` (project) or `~/.kimi-code/mcp.json` (user) | JSON |
 
 Two of these hosts have a registration command that writes the file for you:
@@ -97,6 +97,14 @@ codex mcp add mythify \
 The first command records no environment; add the `env` block from the config
 example to the generated `.mcp.json`. Do not commit an MCP config that points
 at paths other machines do not have.
+
+### Antigravity CLI
+
+Mythify's Antigravity support focuses on `agy`. For a single project, add
+the `mythify` entry from the [JSON example](#config-example) to
+`.agents/mcp_config.json` in the project root. Start `agy` there and ask
+it to call the `doctor` tool on the `mythify` server with `probe=true`.
+Check that the response reports `mcp.probe` as `ok` and exit code 0.
 
 ### Agents Window and Terminal UI
 
@@ -162,12 +170,10 @@ terminal or ask the thread's agent to run it from that checkout.
 
 Run [`mythify doctor --probe`](guide.md#check-an-installation) to check
 local host settings and test the current server in a temporary workspace.
-The scan includes OpenCode JSON and JSONC settings and
-`~/.gemini/settings.json` alongside the hosts in the table.
-For T3 Code, it can match a project
-override by path or an explicit `MYTHIFY_DIR`. It skips overrides it
-cannot associate with this project. To test the installed launcher with
-your actual project, use the command below.
+The scan also covers OpenCode JSON and JSONC settings. For T3 Code, it
+matches overrides by project path or an explicit `MYTHIFY_DIR` and skips
+unrelated overrides. To test the installed launcher with your actual
+project, use the command below.
 
 The server answers each request line and exits when stdin closes:
 

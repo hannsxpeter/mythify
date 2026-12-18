@@ -329,10 +329,20 @@ class HostDoctorTests(unittest.TestCase):
         self.assertFalse(any(status in ("warn", "error") for _, status, _ in facts))
         self.assertNotIn("private-unrelated-command", repr(self.findings))
 
+    def test_agy_detection_and_project_mcp_settings(self):
+        self.assertIn(("host_absent", "skip", "Antigravity"), self.run_doctor())
+        self.write(self.bin / "agy", "#!/bin/sh\nexit 1\n", 0o700)
+        self.assertIn(("host_present", "ok", "Antigravity"), self.run_doctor())
+        launcher = self.write(self.bin / "mythify-mcp", "#!/bin/sh\nexit 0\n", 0o700)
+        self.write_json(
+            self.project / ".agents" / "mcp_config.json",
+            self.mcp(launcher, env={"MYTHIFY_DIR": str(self.state)}),
+        )
+        self.assertIn(("mcp_stdio", "ok", "Antigravity"), self.run_doctor())
+
     def test_allow_and_exclude_lists_apply_to_mythify_only(self):
-        catalog = doctor.read_config(SCRIPTS / "host_paths.json")
-        host = next(host for host in catalog["hosts"] if host["name"].endswith(" CLI"))
-        config = Path(host["configs"][0]["path"]).expanduser()
+        config = self.project / "settings.json"
+        host = ("Example", [], [], [(config, {"path": "{project}/settings.json"})])
         launcher = self.write(self.bin / "mythify-mcp", "#!/bin/sh\nexit 0\n", 0o700)
         for policy, code, status in (
             ({"allowed": ["other"]}, "mcp_disabled", "warn"),
@@ -341,7 +351,13 @@ class HostDoctorTests(unittest.TestCase):
         ):
             with self.subTest(policy=policy):
                 self.write_json(config, {**self.mcp(launcher, env={"MYTHIFY_DIR": str(self.state)}), "mcp": policy})
-                self.assertIn((code, status, host["name"]), self.run_doctor())
+                findings = []
+
+                def add(code, status, *args, **kwargs):
+                    findings.append((code, status))
+
+                doctor.check_host(host, self.project, self.context, add)
+                self.assertEqual(findings, [("host_present", "ok"), (code, status)])
 
 
 if __name__ == "__main__":

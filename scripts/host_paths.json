@@ -78,15 +78,6 @@
       ]
     },
     {
-      "name": "Gemini CLI",
-      "commands": ["gemini"],
-      "detect": ["~/.gemini/settings.json", "~/.gemini/GEMINI.md"],
-      "configs": [
-        {"path": "~/.gemini/settings.json"},
-        {"path": "{project}/.gemini/settings.json"}
-      ]
-    },
-    {
       "name": "Kimi Code",
       "commands": ["kimi"],
       "detect": ["~/.kimi-code"],
