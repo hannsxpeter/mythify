@@ -4,7 +4,82 @@ Run this check from the Mythify checkout on the machine with the configured
 hosts and existing subscriptions. The checker uses Python's standard library.
 It gets the required hosts from the same catalog as `mythify doctor`. It runs
 the local doctor command, prepares a prompt, and checks the resulting
-receipts. The operator starts the host sessions and verifies plan usage.
+receipts. The automation starts CLI sessions where the account and host
+provide enough evidence to stay within included usage. The desktop chat
+still needs its own fresh tool card and usage observation.
+
+## Enable the local release watch
+
+Use the checkout as the trusted project for the existing signed-in CLI
+hosts. Put model selections from your hosts in a private local config,
+for example `~/.local/share/mythify-live-mcp/config.json`. Model IDs and
+effort come from this file. Use current, locally approved values.
+
+| Config key | Settings |
+| :--- | :--- |
+| `claude`, `codex`, `opencode` | `model` and optional `effort`. Use the bare model ID for the coding-plan client. |
+| `agy` | `model` and `brain`, the CLI's absolute local conversation storage path. |
+| `cursor` | The CLI always uses Auto. |
+| `t3` | `model` and optional `effort` for the existing personal subscription instance. |
+
+Any key accepts an optional `executable` path for binaries outside the
+scheduler's PATH. The thread adapter prefers an already installed CLI that
+matches the running local server. Config values are options for the
+built-in adapters. There are no account keys or shell commands in the config.
+
+```sh
+python3 docs/maintainers/live_mcp_release.py install-scheduler
+```
+
+The macOS user job checks the latest stable GitHub release and npm every
+15 minutes and at sign-in. After both publish, it waits for the matching
+verified local install and runs on the signed-in machine. Install each release
+through the release checklist. If another release supersedes one before it
+was installed, select the earlier tag explicitly after installing it.
+The watcher uses a local copy of the runner and saves its log in
+`~/.local/share/mythify-live-mcp/watch.log`.
+
+Run immediately or check prerequisites with no model turns.
+
+```sh
+python3 docs/maintainers/live_mcp_release.py run vX.Y.Z
+python3 docs/maintainers/live_mcp_release.py run vX.Y.Z --preflight
+```
+
+Each host needs its own native receipt. The runner preserves passing
+receipts and stops retries once a model turn starts, including after a
+timeout. Inspect the original session before retrying. If a new attempt
+is needed, move the host's whole `NN-native` directory aside to retain its
+logs and run again. Use `--run-dir` to start a separate evidence run.
+The watcher's polling exit status reflects whether the watcher ran.
+Use the release's `results.json` or the explicit `run` exit status for the
+matrix verdict.
+
+The terminal checks use existing logins and suppress environment overrides.
+If a host reports paid fallback, unavailable quota, or an unrecognized
+account or session, it stays blocked. For the terminal host whose subscription
+controls are visible only in the account UI and the thread host using that
+same subscription, verify that paid fallback is unavailable before allowing
+their CLI checks. Record the fresh observation after the release run exists,
+either via preflight or the watcher.
+
+```sh
+python3 docs/maintainers/live_mcp_release.py confirm-billing vX.Y.Z \
+  --host claude --paid-disabled --source 'Reference to the account usage observation'
+python3 docs/maintainers/live_mcp_release.py confirm-billing vX.Y.Z \
+  --host t3 --paid-disabled --source 'Reference to the thread provider usage observation'
+python3 docs/maintainers/live_mcp_release.py run vX.Y.Z
+```
+
+Each observation is valid for twenty minutes and only for that release run
+and account. A reported paid credit balance by itself cannot prove
+that the terminal host will avoid paid fallback. When the account exposes
+paid credits, the automated check blocks before a turn.
+
+To stop the local watch, unload it with
+`launchctl bootout "gui/$(id -u)/dev.hxp-tools.mythify-live-mcp"` and move
+its plist out of `~/Library/LaunchAgents`. Repeat installation after updating
+the runner to refresh the copy made for the scheduler.
 
 ## Prepare the machine
 
@@ -26,7 +101,7 @@ under `.mythify/live-mcp/vX.Y.Z/` and prints the receipt filename for each host.
 Keep the existing directory to resume a partial run. For a separate run of the
 same tag, pass `--run-dir` with a new local directory to both commands.
 
-## Run one session per host
+## Verify the desktop app or run a host manually
 
 1. Open the usage and sign-in controls for the host's selected provider.
    Confirm included quota can cover the short probe. Leave API key overrides,

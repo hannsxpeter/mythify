@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added a local watcher for published releases that runs the included-plan
+  live MCP checks through installed host CLIs and preserves separate evidence
+  for the desktop app. The watcher waits for the matching installed release
+  and records blocked billing or integration prerequisites before a turn.
+
 ## [7.3.6] - 2026-12-18
 
 ### Added

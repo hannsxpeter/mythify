@@ -418,6 +418,17 @@ ALLOWED_TOKENS = (
 )
 # Host setup labels and paths that also match model names.
 PATH_ALLOWED_TOKENS = {
+    "docs/maintainers/LIVE-MCP.md": (
+        # Exact local config keys and CLI selector in the maintainer runbook.
+        re.compile(r"`(?:claude|codex|opencode)`"),
+        re.compile(r"^  --host claude --paid-disabled"),
+    ),
+    "docs/maintainers/live_mcp_hosts.py": (
+        # First-party account enum, endpoint and config field.
+        re.compile(r'^CODEX_SIGN_IN = "chatgpt"$'),
+        re.compile(r'^CODEX_ACCOUNT_URL = "https://chatgpt\.com/backend-api"$'),
+        re.compile(r'"chatgpt_base_url"'),
+    ),
     "scripts/host_paths.json": tuple(
         re.compile(re.escape(json.dumps(token))) for token in (
             "Grok Build (Cursor)", "grok", "~/.grok", "/Applications/Grok Build.app",
