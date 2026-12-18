@@ -63,11 +63,11 @@ The installer adds `mythify`, `mythify-mcp` and `mythify-uninstall` to
 `~/.local/bin`, installs skills for the agent hosts it detects, and initializes
 the project. Add `~/.local/bin` to your `PATH` if needed.
 
-With a source install, run `mythify doctor` to [check your installation](docs/guide.md#check-an-installation)
+Run `mythify doctor` to [check your installation](docs/guide.md#check-an-installation)
 for old versions, changed skills, broken launchers and host configuration
-problems. Add `--probe` to test the local MCP server. If your installed
-version predates this command, run `python3 scripts/mythify.py doctor`
-from this checkout.
+problems. Add `--probe` to test the local MCP server in a temporary project.
+If your launcher is missing or outdated, run
+`npx @hxp-tools/mythify@latest doctor` from your project directory.
 
 You can work directly in the terminal, use [agent skills](skills/mythify/SKILL.md)
 or [set up MCP in your host](docs/mcp.md). In a new chat, try a request like this.
