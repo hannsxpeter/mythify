@@ -64,7 +64,7 @@ The installer adds `mythify`, `mythify-mcp` and `mythify-uninstall` to
 the project. Add `~/.local/bin` to your `PATH` if needed.
 
 You can work directly in the terminal, use [agent skills](skills/mythify/SKILL.md)
-or connect [MCP tools](docs/mcp.md). In a new chat, try a request like this.
+or [set up MCP in your host](docs/mcp.md). In a new chat, try a request like this.
 
 > Use Mythify to fix the failing parser test. Save the test command in the
 > plan, run it after the fix, and show me the result.

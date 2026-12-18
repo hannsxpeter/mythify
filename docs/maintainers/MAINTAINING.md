@@ -145,13 +145,15 @@ ordinary words. A lower-case profile name in code therefore passes the lint,
 and review has to catch it. The patterns in `scripts/lint.py` are the exact
 rule.
 
-Allowed tokens everywhere: the file names `CLAUDE.md` and `.cursorrules`
-(both read by `protocol check`), the MIT attribution URLs for the adapted
-prose rules and the blast-radius workflow, and the host configuration paths
-in the docs/mcp.md table. `docs/mcp.md` and `scripts/install_user.sh` stay
-outside the vendor scope because they name host setup locations; keeping
-vendor names there to setup locations is review, not lint. A feature that
-seems to need a model name is a host feature, not a Mythify feature.
+The file names `CLAUDE.md` and `.cursorrules` and the MIT attribution URLs
+for the adapted prose rules and blast-radius workflow are allowed
+everywhere. `docs/mcp.md` and `scripts/install_user.sh` sit outside the
+vendor scope to describe host setup. During review, keep vendor names in
+those files limited to host setup. Model-specific features belong in the host.
+The model and routing denylists still apply to both files. In `docs/mcp.md`,
+lint permits the exact host label at the start of its setup table row,
+including the table delimiters, and the configuration paths listed in
+`PATH_ALLOWED_TOKENS`.
 
 ## Logging drift
 

@@ -269,6 +269,7 @@ class TestDenylistEntriesFire(unittest.TestCase):
         "windsurf": "Windsurf rules",
         "cline": "Cline task",
         "aider": "aider session",
+        "t3 code": "a T3 Code thread",
     }
 
     def test_every_model_and_vendor_entry_fires(self):
@@ -296,6 +297,34 @@ class TestDenylistEntriesFire(unittest.TestCase):
         # The host config path token is allowed only in the MCP setup table.
         self.assertEqual(lint.model_agnostic_hits("~/.gemini/config/mcp_config.json", path="docs/mcp.md"), [])
         self.assertIn("gemini", lint.model_agnostic_hits("~/.gemini/config/mcp_config.json", path="README.md"))
+
+    def test_mcp_host_exceptions_only_cover_the_setup_label_and_paths(self):
+        path = "docs/mcp.md"
+        host_row = "| Grok Build (Cursor) | project setup |"
+        self.assertEqual(lint.model_agnostic_hits(host_row, path=path), [])
+        for config in (".grok/config.toml", "~/.grok/config.toml"):
+            with self.subTest(config=config):
+                token = f"`{config}`"
+                self.assertEqual(lint.model_agnostic_hits(token, path=path), [])
+                self.assertEqual(lint.model_agnostic_hits(token, path="README.md"), ["grok"])
+
+        for line in (
+            "Grok Build (Cursor) reviews changes",
+            "| Recommended: Grok Build (Cursor) | project setup |",
+            "| Grok Build (Cursor) agent | project setup |",
+            "| Grok Build (Cursor) | route reviews to Grok |",
+            "Use Grok for reviews via `.grok/config.toml`.",
+            "`.grok/config.toml.backup`",
+            "`~/.grok/other.toml`",
+            "grok mcp add",
+        ):
+            with self.subTest(line=line):
+                self.assertEqual(lint.model_agnostic_hits(line, path=path), ["grok"])
+        self.assertEqual(lint.model_agnostic_hits(host_row, path="README.md"), ["grok"])
+        self.assertEqual(
+            lint.model_agnostic_hits("| Grok Build (Cursor) | use Sonnet and model_router |", path=path),
+            ["sonnet", "model_router"],
+        )
 
     def test_every_routing_identifier_fires(self):
         for name in lint.ROUTING_IDENTIFIERS:

@@ -402,6 +402,7 @@ VENDOR_NAMES = (
     ("windsurf", word("windsurf")),
     ("cline", word("cline")),
     ("aider", word("aider")),
+    ("t3 code", word("t3[-_ ]code")),
 )
 
 # Exact text removed from a line before matching: file names and a license
@@ -415,9 +416,13 @@ ALLOWED_TOKENS = (
     re.compile(re.escape("https://github.com/cursor/plugins/blob/main/pstack/skills/unslop/SKILL.md")),
     re.compile(re.escape("https://github.com/cursor/plugins/blob/main/pstack/skills/blast-radius/SKILL.md")),
 )
-# Host configuration file locations, allowed only in the MCP setup table.
+# Host setup labels and paths that also match model names.
 PATH_ALLOWED_TOKENS = {
-    "docs/mcp.md": (re.compile(r"~/\.gemini/[\w./-]*"),),
+    "docs/mcp.md": (
+        re.compile(r"~/\.gemini/[\w./-]*"),
+        re.compile(r"^\| Grok Build \(Cursor\) \|"),
+        re.compile(r"`(?:~/)?\.grok/config\.toml`"),
+    ),
 }
 
 # Historical records, plus this denylist and its self-test.
