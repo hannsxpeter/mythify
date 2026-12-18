@@ -4,8 +4,10 @@ Current release target: `v7.3.5`.
 
 The ordered commands to cut a Mythify release. [MAINTAINING.md](MAINTAINING.md)
 explains the version model and why each step exists. Run every command from
-the repository root on the final commit, and stop at the first failure: fix,
-commit, and start again from step 3.
+the repository root on the final commit. If a prepublish check fails, fix it,
+commit, and start again from step 3. If a public artifact fails verification,
+resolve it before installing. For a failed or blocked live check, keep the other host
+receipts and retry the affected host after resolving the blocker.
 
 Release assets for 7.3.5:
 
@@ -219,3 +221,13 @@ out=$(mktemp -d)
 gh release download vX.Y.Z --dir "$out"
 python3 scripts/build_release_checksums.py --check "$out/SHA256SUMS" --directory "$out"
 ```
+
+## 13. Verify the published install in live MCP sessions
+
+After verifying the public artifacts, install the release on the host
+verification machine. Follow the [live MCP release check] to
+prepare the run, use each host's existing included plan, and retain the
+passing matrix alongside the release evidence. Report blocked hosts
+explicitly if included usage or native tool evidence is unavailable.
+
+[live MCP release check]: https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md

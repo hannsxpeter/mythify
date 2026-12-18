@@ -173,6 +173,10 @@ version, regenerate, full suite on 3.9 and current Python, lint, the release
 workflow gates, installer smoke, MCP smoke, packaging, checksums, repository
 metadata, tag, GitHub release and npm publication. Both publishing workflows
 start on the tag. Confirm CI passes on the release commit before tagging.
+After publishing, use the [live MCP release check] from the machine with the
+configured hosts and existing plans.
+
+[live MCP release check]: https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md
 
 ## Lint or CI regression on main
 
