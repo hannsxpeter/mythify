@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.7] - 2026-12-18
+
+### Added
+
+- Added a local watcher for published releases that runs the included-plan
+  live MCP checks through installed host CLIs and preserves separate evidence
+  for the desktop app. The watcher waits for the matching installed release
+  and records blocked billing or integration prerequisites before a turn.
+
+### Fixed
+
+- The live MCP check accepts a signed-in account with an existing credit
+  balance only when its provider confirms included quota and the balance
+  stays unchanged across a short native probe.
+
 ## [7.3.6] - 2026-12-18
 
 ### Added
@@ -2422,7 +2437,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.6...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.7...HEAD
+[7.3.7]: https://github.com/hannsxpeter/mythify/compare/v7.3.6...v7.3.7
 [7.3.6]: https://github.com/hannsxpeter/mythify/compare/v7.3.5...v7.3.6
 [7.3.5]: https://github.com/hannsxpeter/mythify/compare/v7.3.4...v7.3.5
 [7.3.4]: https://github.com/hannsxpeter/mythify/compare/v7.3.3...v7.3.4

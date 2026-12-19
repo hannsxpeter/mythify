@@ -45,8 +45,11 @@ def label(value):
 
 
 def supported_hosts():
-    catalog = read_json(ROOT / "scripts" / "host_paths.json")
-    return [entry["name"] for entry in catalog["hosts"]]
+    return [entry["name"] for entry in host_catalog()]
+
+
+def host_catalog():
+    return read_json(ROOT / "scripts" / "host_paths.json")["hosts"]
 
 
 def validate_doctor(data, version, hosts):

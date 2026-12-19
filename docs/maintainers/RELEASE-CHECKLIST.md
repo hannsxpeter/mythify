@@ -1,6 +1,6 @@
 # Release checklist
 
-Current release target: `v7.3.6`.
+Current release target: `v7.3.7`.
 
 The ordered commands to cut a Mythify release. [MAINTAINING.md](MAINTAINING.md)
 explains the version model and why each step exists. Run every command from
@@ -9,10 +9,10 @@ commit, and start again from step 3. If a public artifact fails verification,
 resolve it before installing. For a failed or blocked live check, keep the other host
 receipts and retry the affected host after resolving the blocker.
 
-Release assets for 7.3.6:
+Release assets for 7.3.7:
 
 - `mythify.skill`, the packaged `skills/mythify` skill
-- `mythify-cli-7.3.6.tar.gz`, the self-contained CLI with the MCP server
+- `mythify-cli-7.3.7.tar.gz`, the self-contained CLI with the MCP server
   (`scripts/mythify_mcp.py`), the installer, the protocol files, and all four
   skills
 - `SHA256SUMS`, the flat checksum manifest for both
@@ -225,9 +225,10 @@ python3 scripts/build_release_checksums.py --check "$out/SHA256SUMS" --directory
 ## 13. Verify the published install in live MCP sessions
 
 After verifying the public artifacts, install the release on the host
-verification machine. Follow the [live MCP release check] to
-prepare the run, use each host's existing included plan, and retain the
-passing matrix alongside the release evidence. Report blocked hosts
-explicitly if included usage or native tool evidence is unavailable.
+verification machine. The local [live MCP release check] watches both
+publication channels and waits for the matching install. Run it directly
+for immediate results. Complete the separate desktop app check and any
+required billing observations, then retain the matrix alongside the release
+evidence. Report blocked hosts explicitly.
 
 [live MCP release check]: https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md
