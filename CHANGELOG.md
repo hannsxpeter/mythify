@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.3.8] - 2026-12-19
+
+### Fixed
+
+- The release watcher retries failed Codex billing reads while preserving the
+  original MCP call and account balance comparison.
+
 ## [7.3.7] - 2026-12-18
 
 ### Added
@@ -2437,7 +2444,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.7...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.8...HEAD
+[7.3.8]: https://github.com/hannsxpeter/mythify/compare/v7.3.7...v7.3.8
 [7.3.7]: https://github.com/hannsxpeter/mythify/compare/v7.3.6...v7.3.7
 [7.3.6]: https://github.com/hannsxpeter/mythify/compare/v7.3.5...v7.3.6
 [7.3.5]: https://github.com/hannsxpeter/mythify/compare/v7.3.4...v7.3.5
