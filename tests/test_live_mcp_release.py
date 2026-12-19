@@ -1,13 +1,12 @@
-"""Exercise local release automation without consuming plan usage."""
+"""Exercise the on-demand release check without consuming plan usage."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime, timedelta, timezone
 import importlib
 import io
 import json
 import os
 from pathlib import Path
-import plistlib
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -55,22 +54,69 @@ class ReleaseAutomationTests(unittest.TestCase):
             str(uuid4()), json.dumps(self.doctor) + "\nexit_code: 0", "Existing plan", "before.json", "after.json"
         )
 
-    def test_watch_requires_both_publications_and_the_matching_install(self):
+    def test_runner_rejects_scheduled_actions_before_reading_settings(self):
+        for action in ("poll", "install-scheduler"):
+            with (self.subTest(action=action), redirect_stderr(io.StringIO()),
+                  patch.object(live_mcp, "ROOT", self.path),
+                  patch.object(release, "read_json", side_effect=AssertionError("unexpected settings read"))):
+                with self.assertRaises(SystemExit) as rejected:
+                    release.main([action, TAG, "--project", str(self.path), "--config", str(self.config)])
+                self.assertEqual(rejected.exception.code, 2)
+
+    def test_requested_release_must_be_public_on_github_and_npm(self):
         published = {"tag_name": TAG, "draft": False, "prerelease": False, "published_at": "now"}
         package = {"version": TAG[1:], "name": "@hxp-tools/mythify"}
         with patch.object(release, "public_json", side_effect=[published, {}]):
-            self.assertIsNone(release.release_tag())
+            self.assertFalse(release.published_release(TAG))
         with patch.object(release, "public_json", side_effect=[published, package]) as request:
-            self.assertEqual(release.release_tag(TAG), TAG)
-            self.assertTrue(request.call_args_list[0].args[0].endswith("/tags/" + TAG))
-        with patch.object(release, "public_json", return_value=dict(published, prerelease=True)) as request:
-            self.assertIsNone(release.release_tag())
-            self.assertEqual(request.call_count, 1)
-        with (patch.object(release, "release_tag", return_value=TAG),
-              patch.object(release.subprocess, "check_output", return_value="Mythify v1.2.2"),
-              patch.object(release, "execute") as execute, redirect_stdout(io.StringIO())):
-            self.assertEqual(release.main(["poll", "--config", str(self.config)]), 0)
+            self.assertTrue(release.published_release(TAG))
+            self.assertEqual([call.args[0] for call in request.call_args_list], [
+                release.GITHUB_RELEASES + "/tags/" + TAG, release.NPM_PACKAGE + "/" + TAG[1:],
+            ])
+        for invalid in (dict(published, prerelease=True), dict(published, tag_name="v1.2.2")):
+            with self.subTest(release=invalid), patch.object(release, "public_json", return_value=invalid) as request:
+                self.assertFalse(release.published_release(TAG))
+                request.assert_called_once()
+
+    def test_manual_run_blocks_the_wrong_install_before_launching_any_host(self):
+        catalog = live_mcp.host_catalog()
+        status = subprocess.CompletedProcess(
+            live_mcp.DOCTOR, 0, json.dumps(dict(self.doctor, version="1.2.2")), "",
+        )
+        with (patch.object(live_mcp, "ROOT", self.path),
+              patch.object(live_mcp, "host_catalog", return_value=catalog),
+              patch.object(release, "published_release", return_value=True),
+              patch.object(live_mcp.subprocess, "run", return_value=status),
+              patch.object(release, "selected_bins") as select,
+              redirect_stderr(io.StringIO()) as errors):
+            self.assertEqual(release.main(["run", TAG, "--project", str(self.path), "--config", str(self.config)]), 1)
+            self.assertIn("doctor did not return " + TAG[1:], errors.getvalue())
+            select.assert_not_called()
+        self.assertFalse(self.directory.exists())
+
+    def test_manual_run_blocks_an_unpublished_tag_before_checks(self):
+        with (patch.object(live_mcp, "ROOT", self.path),
+              patch.object(release, "published_release", return_value=False),
+              patch.object(release, "execute") as execute,
+              redirect_stderr(io.StringIO()) as errors):
+            self.assertEqual(release.main(["run", TAG, "--project", str(self.path), "--config", str(self.config)]), 1)
+            self.assertIn(TAG + " must be published on GitHub and npm", errors.getvalue())
             execute.assert_not_called()
+
+    def test_default_config_prefers_the_new_location_and_reads_existing_settings(self):
+        config_home = self.path / "xdg-config"
+        config = config_home / "mythify/live-mcp.json"
+        previous = self.path / ".local/share/mythify-live-mcp/config.json"
+        previous.parent.mkdir(parents=True)
+        config.parent.mkdir(parents=True)
+        with patch.object(Path, "home", return_value=self.path), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(release.default_config(), self.path / ".config/mythify/live-mcp.json")
+            with patch.dict(os.environ, {"XDG_CONFIG_HOME": str(config_home)}):
+                self.assertEqual(release.default_config(), config)
+                release.save(previous, {})
+                self.assertEqual(release.default_config(), previous)
+                release.save(config, {})
+                self.assertEqual(release.default_config(), config)
 
     def test_six_native_receipts_resume_into_one_matrix_without_another_turn(self):
         catalog = live_mcp.host_catalog()
@@ -92,7 +138,6 @@ class ReleaseAutomationTests(unittest.TestCase):
             release.save(path, receipt)
         with patch.object(release, "selected_bins", side_effect=AssertionError("unexpected CLI")):
             self.assertEqual(self.invoke(), 0)
-            self.assertEqual(self.invoke(scheduled=True), 0)
         self.assertTrue(self.result()["passed"])
         self.assertEqual(self.result()["hosts"][catalog[desktop - 1]["name"]]["evidence"], "observed native card")
 
@@ -108,7 +153,7 @@ class ReleaseAutomationTests(unittest.TestCase):
             with patch.object(release, "selected_bins", return_value="host"):
                 self.assertEqual(self.invoke(), 1)
                 self.assertEqual(len(attempts), 6)
-                self.assertEqual(self.invoke(scheduled=True), 1)
+                self.assertEqual(self.invoke(), 1)
                 self.assertEqual(len(attempts), 6)
         self.assertTrue(all((path / "attempt.json").is_file() for path in attempts))
 
@@ -383,25 +428,6 @@ class ReleaseAutomationTests(unittest.TestCase):
             exported.assert_called_once_with("opencode", "session", "export", session)
         self.assertEqual(receipt["session"], session)
         self.assertEqual(receipt["tool"]["response"], raw)
-
-    def test_scheduler_uses_a_private_snapshot_and_does_not_replace_a_live_job(self):
-        service = self.path / "service"
-        with (patch.object(release.sys, "platform", "darwin"),
-              patch.object(Path, "home", return_value=self.path),
-              patch.object(release.subprocess, "run") as launchctl, redirect_stdout(io.StringIO())):
-            release.install_scheduler(ROOT, self.config, local=service)
-            plist = self.path / "Library/LaunchAgents" / (release.LABEL + ".plist")
-            job = plistlib.loads(plist.read_bytes())
-            self.assertEqual(job["ProgramArguments"][1:4], [
-                str(service / "live_mcp_release.py"), "poll", "--project",
-            ])
-            self.assertEqual(job["StartInterval"], 900)
-            self.assertTrue(job["RunAtLoad"])
-            self.assertEqual(set(f.name for f in service.iterdir()), {*release.FILES, "config.json"})
-            with self.assertRaisesRegex(live_mcp.EvidenceError, "already exists"):
-                release.install_scheduler(ROOT, self.config, local=service)
-            launchctl.assert_called_once()
-
 
 if __name__ == "__main__":
     unittest.main()

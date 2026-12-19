@@ -225,10 +225,10 @@ python3 scripts/build_release_checksums.py --check "$out/SHA256SUMS" --directory
 ## 13. Verify the published install in live MCP sessions
 
 After verifying the public artifacts, install the release on the host
-verification machine. The local [live MCP release check] watches both
-publication channels and waits for the matching install. Run it directly
-for immediate results. Complete the separate desktop app check and any
-required billing observations, then retain the matrix alongside the release
-evidence. Report blocked hosts explicitly.
+verification machine. Start the [live MCP release check] for that tag.
+Check included usage and record any required billing observations before
+starting the CLI sessions. Complete the separate desktop app check, then
+retain the matrix alongside the release evidence. Report blocked hosts
+explicitly.
 
 [live MCP release check]: https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md
