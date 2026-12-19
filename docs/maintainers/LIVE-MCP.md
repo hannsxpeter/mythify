@@ -76,9 +76,13 @@ and account. The adapter for `codex` requires the provider to confirm ordinary
 included usage for the signed-in account and report less than 50 percent
 used in all visible quota windows. It runs one short, standard-speed turn
 and compares the paid credit balance immediately afterwards and again after
-30 seconds when credits are available. These observations supplement the
-provider's included-usage preflight. An unknown balance, missing preflight
-quota, changed account, or changed balance blocks verification.
+30 seconds when credits are available. When an account request times out,
+closes, or returns an RPC error, the watcher retries that read up to twice.
+It retains the original balance for comparison and uses the same model turn
+and MCP result. If the reads still fail, the host stays blocked and the
+watcher keeps the attempt for inspection. Invalid billing evidence, missing
+preflight quota, a changed account, or a changed balance blocks verification
+as soon as it is observed.
 
 To stop the local watch, unload it with
 `launchctl bootout "gui/$(id -u)/dev.hxp-tools.mythify-live-mcp"` and move

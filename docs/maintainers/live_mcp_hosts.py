@@ -184,6 +184,10 @@ def cursor(host, confirmed):
     return host.receipt(init["session_id"], result["output"]["OkayOutput"], plan, before, after)
 
 
+class CodexReadError(EvidenceError):
+    """A read-only account request did not return a result."""
+
+
 def codex_limits(host):
     # Use the documented app-server account RPCs without refreshing tokens or
     # starting a model turn. The reader queue bounds time even on silent hosts.
@@ -210,12 +214,15 @@ def codex_limits(host):
             deadline = monotonic() + 8
             while monotonic() < deadline:
                 line = messages.get(timeout=max(0, deadline - monotonic()))
-                need(line, "account API closed before replying")
+                if not line:
+                    raise CodexReadError("account API closed before replying")
                 event = json.loads(line)
                 if event.get("id") == request_id and "method" not in event:
-                    need("result" in event and "error" not in event, f"account API rejected {method}")
+                    if "error" in event:
+                        raise CodexReadError(f"account API rejected {method}")
+                    need("result" in event, f"account API returned no result for {method}")
                     return event["result"]
-            raise EvidenceError(f"account API did not answer {method}")
+            raise CodexReadError(f"account API did not answer {method}")
 
         try:
             send("initialize", {"clientInfo": {"name": "mythify-live-mcp", "version": "1"}}, 1)
@@ -234,7 +241,9 @@ def codex_limits(host):
                  "a first-party personal subscription is required")
             return account["planType"], send("account/rateLimits/read", {}, 5)
         except Empty as exc:
-            raise EvidenceError("account API timed out") from exc
+            raise CodexReadError("account API timed out") from exc
+        except BrokenPipeError as exc:
+            raise CodexReadError("account API closed before accepting a request") from exc
         finally:
             proc.kill()
             proc.wait(timeout=8)
@@ -256,8 +265,18 @@ def codex_credit_balance(credits):
     return amount
 
 
+def read_codex_limits(host):
+    # Retry the read in place so the original balance and model attempt stay intact.
+    for delay in (1, 2):
+        try:
+            return codex_limits(host)
+        except CodexReadError:
+            sleep(delay)
+    return codex_limits(host)
+
+
 def codex_account(host):
-    plan, data = codex_limits(host)
+    plan, data = read_codex_limits(host)
     account = data.get("accountId")
     need(isinstance(account, str) and account.strip(), "provider did not identify the signed-in account")
     ordinary = data["rateLimits"]

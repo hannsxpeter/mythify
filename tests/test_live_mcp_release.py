@@ -176,15 +176,57 @@ class ReleaseAutomationTests(unittest.TestCase):
                     adapters.codex(host, None)
                 run.assert_not_called()
 
-    def test_codex_preserves_the_native_result_under_the_pinned_account_route(self):
+    def codex_events(self):
         native = str(uuid4())
         response = {"content": [{"type": "text", "text": json.dumps(self.doctor) + "\nexit_code: 0"}]}
-        events = [
+        return [
             {"type": "thread.started", "thread_id": native},
             {"type": "item.completed", "item": {"type": "mcp_tool_call", "server": "mythify",
              "tool": "doctor", "status": "completed", "arguments": live_mcp.ARGS, "result": response}},
             {"type": "turn.completed"},
         ]
+
+    def test_codex_rpc_distinguishes_failed_reads_from_invalid_evidence(self):
+        config = {"model_provider": "openai", "forced_login_method": adapters.CODEX_SIGN_IN,
+                  f"{adapters.CODEX_SIGN_IN}_base_url": adapters.CODEX_ACCOUNT_URL}
+        providers = {"defaultProviderId": "openai", "data": [{"id": "openai", "settings": {"type": "openai"}}]}
+        account = {"account": {"type": adapters.CODEX_SIGN_IN, "planType": "pro"}}
+        replies = [json.dumps({"id": index, "result": result})
+                   for index, result in enumerate(({}, {"config": config}, providers, account), 1)]
+        host = adapters.Host(self.path, self.path, "codex", {}, "", self.fail)
+        for reply, error, broken_pipe in (
+            (None, adapters.CodexReadError, False),
+            (adapters.Empty(), adapters.CodexReadError, False),
+            (json.dumps({"id": 5, "error": {"code": -32603}}), adapters.CodexReadError, False),
+            (None, adapters.CodexReadError, True),
+            (json.dumps({"id": 5}), live_mcp.EvidenceError, False),
+        ):
+            with (self.subTest(reply=reply, broken_pipe=broken_pipe),
+                  patch.object(adapters.subprocess, "Popen") as popen,
+                  patch.object(adapters, "Thread"), patch.object(adapters, "Queue") as queue):
+                server = popen.return_value.__enter__.return_value
+                queue.return_value.get.side_effect = [*replies, reply]
+                if broken_pipe:
+                    server.stdin.write.side_effect = BrokenPipeError()
+                with self.assertRaises(error) as raised:
+                    adapters.codex_limits(host)
+                self.assertIs(type(raised.exception), error)
+                server.kill.assert_called_once()
+                server.wait.assert_called_once_with(timeout=8)
+
+    def test_codex_does_not_retry_a_rejected_account_route_or_start_a_turn(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        rejection = live_mcp.EvidenceError("a first-party personal subscription is required")
+        with (patch.object(adapters, "sleep") as pause, patch.object(host, "run") as run,
+              patch.object(adapters, "codex_limits", side_effect=rejection) as limits):
+            with self.assertRaisesRegex(live_mcp.EvidenceError, str(rejection)):
+                adapters.codex(host, None)
+        limits.assert_called_once_with(host)
+        pause.assert_not_called()
+        run.assert_not_called()
+
+    def test_codex_preserves_the_native_result_under_the_pinned_account_route(self):
+        events = self.codex_events()
         host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
         for balance in ("7341.25", None):
             caps = self.codex_caps(balance=balance)
@@ -195,8 +237,8 @@ class ReleaseAutomationTests(unittest.TestCase):
                 receipt = adapters.codex(host, None)
             self.assertEqual(delay.call_count, int(balance is not None))
             self.assertEqual(run.call_args.args[:len(adapters.CODEX_ACCOUNT_ARGS)], adapters.CODEX_ACCOUNT_ARGS)
-            self.assertEqual(receipt["session"], native)
-            self.assertEqual(receipt["tool"]["response"], response)
+            self.assertEqual(receipt["session"], events[0]["thread_id"])
+            self.assertEqual(receipt["tool"]["response"], events[1]["item"]["result"])
             before_text = (self.path / "usage-before.json").read_text(encoding="utf-8")
             after_text = (self.path / "usage-after.json").read_text(encoding="utf-8")
             proof = json.loads(after_text)
@@ -204,6 +246,55 @@ class ReleaseAutomationTests(unittest.TestCase):
             for contents in (before_text, after_text, json.dumps(receipt)):
                 self.assertNotIn("acct-sentinel-9f3", contents)
                 self.assertNotIn("7341.25", contents)
+
+    def test_codex_recovers_a_failed_billing_read_with_one_native_turn(self):
+        events = self.codex_events()
+        account = ("pro", self.codex_caps())
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        for index, delays in ((0, [1, 30]), (1, [1, 30]), (2, [30, 1])):
+            observations = [account] * 3
+            observations.insert(index, adapters.CodexReadError("account API timed out"))
+            with (self.subTest(read=index), patch.object(adapters, "sleep") as pause,
+                  patch.object(adapters, "codex_limits", side_effect=observations) as limits,
+                  patch.object(host, "run", return_value=events) as run):
+                receipt = adapters.codex(host, None)
+                run.assert_called_once()
+                self.assertEqual(limits.call_count, 4)
+                self.assertEqual([entry.args[0] for entry in pause.call_args_list], delays)
+                self.assertEqual(receipt["session"], events[0]["thread_id"])
+                self.assertEqual(receipt["tool"]["response"], events[1]["item"]["result"])
+
+    def test_codex_exhausts_billing_retries_without_replaying_the_native_turn(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        failed_read = adapters.CodexReadError("account API closed before replying")
+        for index, delays in ((0, [1, 2]), (1, [1, 2]), (2, [30, 1, 2])):
+            observations = [("pro", self.codex_caps())] * index + [failed_read] * 3
+            with (self.subTest(read=index), patch.object(adapters, "sleep") as pause,
+                  patch.object(adapters, "codex_limits", side_effect=observations) as limits,
+                  patch.object(host, "run", return_value=self.codex_events()) as run):
+                message = "paid credit balance could not be confirmed" if index else str(failed_read)
+                with self.assertRaisesRegex(live_mcp.EvidenceError, message):
+                    adapters.codex(host, None)
+                self.assertEqual(run.call_count, int(index > 0))
+                self.assertEqual(limits.call_count, len(observations))
+                self.assertEqual([entry.args[0] for entry in pause.call_args_list], delays)
+                if index:
+                    proof = live_mcp.read_json(self.path / "usage-after.json")
+                    self.assertFalse(proof["paid_credit_balance_unchanged"])
+                    self.assertEqual(proof["observation_error"], "CodexReadError")
+
+    def test_codex_compares_the_recovered_billing_read_to_the_original_balance(self):
+        host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
+        observations = [("pro", self.codex_caps()), adapters.CodexReadError("account API timed out"),
+                        ("pro", self.codex_caps(balance="1"))]
+        with (patch.object(adapters, "sleep") as pause,
+              patch.object(adapters, "codex_limits", side_effect=observations) as limits,
+              patch.object(host, "run", return_value=self.codex_events()) as run):
+            with self.assertRaisesRegex(live_mcp.EvidenceError, "paid credit balance changed"):
+                adapters.codex(host, None)
+        run.assert_called_once()
+        self.assertEqual(limits.call_count, 3)
+        pause.assert_called_once_with(1)
 
     def test_codex_withholds_receipt_if_paid_balance_or_account_changes(self):
         host = adapters.Host(self.path, self.path, "codex", {"model": "local"}, "", self.fail)
