@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- Removed scheduled release verification. Maintainers start the seven-host
+  live MCP check on demand with their existing plans. If you installed the
+  macOS job, [remove the old job](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md#remove-a-previously-installed-macos-job).
+
 ## [7.3.8] - 2026-12-19
 
 ### Fixed

@@ -813,3 +813,11 @@ The earlier probe could pass while a stateless client rejected discovery.
 Doctor now validates the stateless result envelope through a tool call as
 well as testing the legacy initialization path. It uses the same stdio
 requests on every host.
+
+### 2026-12-19: start live MCP release checks on demand
+
+The maintainer starts the check for an explicit published tag after verifying
+the local install. This lets the maintainer check available plan usage before
+starting sessions. Model selections come from local host settings. The
+standard-library runner keeps passing receipts, enforces the included-usage
+checks, and accepts separate evidence from the desktop app.
