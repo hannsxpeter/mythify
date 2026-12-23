@@ -168,11 +168,12 @@ mythify --version
 mythify campaign --help
 ```
 
-Plan-backed campaigns first shipped in 6.1.0. Use a [supported release](../SECURITY.md)
-for current commands and evidence rules. A stale launcher,
-workspace copy, or skill from another release can still recommend commands
-the runtime does not have. Use the same release for the CLI and skills, and
-check the saved MCP command if its tools still resolve to an older path.
+The first published release with plan-backed campaigns is 6.2.0. Use a
+[supported release](../SECURITY.md) for current commands and evidence rules. A
+stale launcher, workspace copy, or skill from another release can still
+recommend commands the runtime does not have. Use the same release for the CLI
+and skills, and check the saved MCP command if its tools still resolve to an
+older path.
 
 Legacy v5 files under `.mythify/campaigns/` remain untouched and unused.
 Attach the existing execution plan with `--plan`; do not create a second

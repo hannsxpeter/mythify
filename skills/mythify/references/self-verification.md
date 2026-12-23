@@ -34,30 +34,31 @@ environment inputs).
 
 A passing run that executed fewer tests than the highest earlier passing count
 of the same command in the retained ledger (valid retained drop notes count)
-prints a `[WARN]` and records `test_count_drop`. Completing a
-step on such a run warns, and on a campaign plan refuses.
-`--accept-test-drop REASON` says why fewer tests is right and records a partial
-pass on the step (`test_drop_partial`), but the step stays open and completion
-is still refused. Restore the tests and re-run the same verifier; a run at or
-above the recorded floor completes the step and keeps the note. A run of zero
-tests is never recorded: fix the test selection and re-run.
+prints a `[WARN]` and records `test_count_drop`. Completing a step on such a run
+warns, and on a campaign or imported plan refuses. `--accept-test-drop REASON`
+says why fewer tests is right and records a partial pass on the step
+(`test_drop_partial`), but the step stays open and completion is still refused.
+Restore the tests and re-run the same verifier; a run at or above the recorded
+floor completes the step and keeps the note. A run of zero tests stays in the
+ledger but never completes a step or records a partial pass. Fix the test
+selection and run it again.
 
-Completing a step whose changed paths match the high-risk globs (auth,
-payments, migrations, deploy files, and the like) needs a review that covers
-the current source (`review round NAME --clean` after an independent pass) and
+Completing a step whose changed paths match the high-risk globs (auth, payments,
+migrations, deploy files, and the like) needs a review that covers the current
+source (`review round NAME --clean` after an independent pass) and
 `--human-input TEXT`, the person's own words approving it. Ask the person; never
-write those words yourself. It warns by default and refuses on a campaign plan.
-Use `MYTHIFY_RISK_GATE=0` only when the user asks. Reopened high-risk
-steps still need a covering review and fresh approval.
+write those words yourself. It warns by default and refuses on campaign and
+imported plans. Use `MYTHIFY_RISK_GATE=0` only when the user asks. Reopened
+high-risk steps still need a covering review and fresh approval.
 
 Name a project check once and reuse the name: `verify check NAME --set
 COMMAND` stores it (`{files}` expands to the changed files), `verify check
 NAME` runs and records it, and a step's `verify_command` may be `@NAME`.
 
 `verify gate` is read-only. It runs nothing and exits 2 while an in-progress
-step lacks current passing evidence. Invalid imported requirements can
-also block the gate on completed, active or next steps. An imported step
-always requires executed evidence.
+step lacks current passing evidence or campaign files changed outside scope.
+Invalid imported requirements can also block the gate on completed, active or
+next steps. An imported step always requires executed evidence.
 
 Findings reviews are bounded: `review round NAME` per round, `review finding`
 per finding, `review resolve` to mark it fixed or dismissed (a dismissal needs
@@ -107,8 +108,9 @@ describing the proof. Marking a step `completed` also requires a passing
 executed `verify run` by default. Pair completion with verification: run
 `verify run` first, then cite it in the RESULT. A step closed without a passing
 execution behind it is a claim, not a fact. Set
-`MYTHIFY_REQUIRE_VERIFIED_STEP=0` only for explicit legacy prose-only
-completion.
+`MYTHIFY_REQUIRE_VERIFIED_STEP=0` only when the user asks for prose-only
+completion. Imported steps and `campaign advance` still require executed
+evidence.
 
 ## Examples
 

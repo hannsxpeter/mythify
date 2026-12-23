@@ -95,16 +95,16 @@ Five statuses, with display icons:
 | failed | `[!]` | Did not work; RESULT describes the failure. |
 | skipped | `[~]` | Deliberately not done. |
 
-The evidence rule: `completed` and `failed` REQUIRE the RESULT argument.
-Without it the CLI prints
-`[FAIL] Evidence required: pass a RESULT describing what proves this status.`
-and exits 1, leaving the plan unmodified. By default, `completed` also
-requires a passing executed `verify run` with exit code 0 since the step
-started. If the step stores `verify_command`, the record must contain that
-command. RESULT should cite
-proof: the verify command that passed, the file created, the observed output.
-Set `MYTHIFY_REQUIRE_VERIFIED_STEP=0` only for explicit legacy prose-only
-completion.
+The evidence rule: `completed` and `failed` REQUIRE the RESULT argument. Without
+it the CLI prints `[FAIL] Evidence required: pass a RESULT describing what
+proves this
+status.` and exits 1, leaving the plan unmodified. By default, `completed` also requires a passing executed `verify
+run` with exit code 0 since the step started. If the step stores `verify_command`,
+the record must contain that command. RESULT should cite proof: the verify
+command that passed, the file created, the observed output. Set
+`MYTHIFY_REQUIRE_VERIFIED_STEP=0` only when the user asks for prose-only
+completion. Imported steps and `campaign advance` still require executed
+evidence.
 
 ## Managing plans
 

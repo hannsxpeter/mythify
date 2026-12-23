@@ -1,8 +1,9 @@
 # Start here
 
-Mythify makes an AI coding agent back every "done" with a command it actually
-ran. This page is the shortest path from nothing to a working loop, then the
-three workflows worth learning, then what you can ignore.
+Mythify runs the checks you choose and records the results. By default, a plan
+step closes only after a matching check passes. This page is the shortest path
+from nothing to a working loop, then the three workflows worth learning, then
+what you can ignore.
 
 ## The one habit
 

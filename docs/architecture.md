@@ -37,10 +37,10 @@ table, so no module imports the entry point.
 | --- | --- |
 | `mythify_parser.py` | `build_parser`, `MythifyArgumentParser` (usage errors exit 64), and every command grammar not listed elsewhere |
 | `mythify_map_parser.py` | the `map` grammar (the `verify`, `reflect`, `review`, and `lineage` grammars sit beside their handlers) |
-| `mythify_verification_commands.py` | `verify run`, `verify claim`, `reflect`, display-only test counts |
+| `mythify_verification_commands.py` | `verify run`, `verify claim`, `reflect`, test count extraction |
 | `mythify_checks.py` | named checks: `checks.json`, `verify check`, `{files}` expansion, `@NAME` step verifiers |
 | `mythify_step_gate.py` | evaluates the evidence for a step, shared by completion, attention and hooks |
-| `mythify_gate.py` | `verify gate`: the read-only hook check over in-progress steps |
+| `mythify_gate.py` | `verify gate`: the read-only hook check over in-progress steps, campaign scope, and imported requirements |
 | `mythify_io.py` | atomic writes, JSONL locks, tolerant reads, the chained append, verification anchors |
 | `mythify_evidence_guard.py` | no-op verifier detection, zero-test detection, ledger chain checks, legacy opt-out detection |
 | `mythify_provenance.py` | git commit, clean flag, and `worktree_digest` for each executed record |
@@ -90,7 +90,7 @@ Data files in `protocol/`:
 | `PROTOCOL.md` | `build_variants.py`, `protocol check` | the protocol spine, the source of AGENTS.md |
 | `classification-rules.json` | `mythify_classification.py` | schema 6: task types, risk terms, `path_risk` globs, framing, parallelism, review advisories, and `policy_steps` (the terms behind the delegation block) |
 | `workflow-router.json` | `mythify_router.py` | version 3: route ids, descriptions, and their prompt packet kinds |
-| `prose-quality.json` | `check_prose_quality.py` | scanned paths, forbidden characters, forbidden phrases |
+| `prose-quality.json` | `check_prose_quality.py` | scanned paths, forbidden characters, emoji ranges, forbidden phrases, advisory rules |
 
 Generated files are never edited by hand. `scripts/build_variants.py` reads
 `protocol/PROTOCOL.md` and writes `AGENTS.md` (a generated header line, a
@@ -107,11 +107,14 @@ argparse tree. Maintainer tooling is described in
 
 ### Resolution
 
-1. `MYTHIFY_DIR`, when set, is the state directory. It is created on demand.
+1. `MYTHIFY_DIR`, when set, is the state directory. Commands that may write
+   create it on demand; read-only commands do not.
 2. Otherwise the CLI walks up from the working directory and takes the first
    `.mythify/` directory it finds, skipping `~/.mythify`.
-3. Otherwise every command except `init`, `route`, `loop-fit`, `protocol
-   check`, and `mcp` exits 1 with `[FAIL] No .mythify workspace found`.
+3. Otherwise every command except `init`, `doctor`, `route`, `loop-fit`,
+   `protocol check`, and `mcp` exits 1 with
+   `[FAIL] No .mythify workspace found`. `trial compare` resolves state itself
+   and exits 1 with `[FAIL] No initialized .mythify workspace found`.
 
 `init` creates `./.mythify` and adds `.mythify/` to the project `.gitignore`.
 Run in `$HOME` itself, `init` exits 1, because `~/.mythify` holds global
@@ -127,7 +130,7 @@ lessons and is never a project workspace.
 |-- plans/active                   slug of the active plan
 |-- plans/<slug>.json
 |-- plans/archive/<slug>.json
-|-- lessons/<slug>-<stamp>.json
+|-- lessons/<slug>-<stamp>-l-<32 hex>.json
 |-- outcomes/active
 |-- outcomes/<slug>/goal.json
 |-- outcomes/<slug>/iterations.jsonl
@@ -139,6 +142,7 @@ lessons and is never a project workspace.
 |-- reports/{attention,prompt,turn}.<cursor>.json   optional per-consumer markers
 |-- verification-artifacts/<verification id>/stdout.txt, stderr.txt, trial.json (trial compare only)
 |-- logs/archive/<log stem>-<YYYYMMDDHHMMSS>.jsonl
+|-- .mythify-trial-<random>/       transient `trial compare` staging
 `-- locks/jsonl-<digest>.lock/     transient JSONL write lock
 ```
 
@@ -160,20 +164,22 @@ optional `campaign` metadata.
 
 Campaign metadata: `schema_version: 1`, `goal`, `success`, `created`, and
 `lessons` (entries with `text`, `apply_next`, `timestamp`, and optional
-`verification_refs`: `{id, revision}` pins to executed ledger records,
-revision being `revision_digest` of the record). The `success`
-text describes the goal; step verifiers must cover it. Campaign progress is
-derived from the plan's steps, with no campaign pointer or separate task
-store. `campaign start` preserves existing steps, results, and verification
-anchors. `campaign advance` calls the same strict completion handler as
-`step`, refuses a prose-only waiver, and requires exactly one in-progress
-step. A campaign is complete only when its non-empty plan has every step
-completed; skipped steps do not count. Named commands leave the active plan
-pointer unchanged when operating on an existing plan. Creating a new campaign
-plan selects it as active. Prompt and watch operations only read state.
-Campaign reads preserve corrupt JSON in place and refuse to proceed. Plan
-paths reject traversal identifiers and symlinks that resolve outside their
-store, including the active pointer, plan directory, and archive paths.
+`verification_refs`: `{id, revision}` pins to executed ledger records, revision
+being `revision_digest` of the record). Reopening a changed ordered import adds
+`import_recoveries`, with entries holding `human_input`, `timestamp`,
+`source_id`, `definition_digest`, and `reopened_step_ids`. The `success` text
+describes the goal; step verifiers must cover it. Campaign progress is derived
+from the plan's steps, with no campaign pointer or separate task store.
+`campaign start` preserves existing steps, results, and verification anchors.
+`campaign advance` calls the same strict completion handler as `step`, refuses a
+prose-only waiver, and requires exactly one in-progress step. A campaign is
+complete only when its non-empty plan has every step completed; skipped steps do
+not count. Named commands leave the active plan pointer unchanged when operating
+on an existing plan. Creating a new campaign plan selects it as active. Prompt
+and watch operations only read state. Campaign reads preserve corrupt JSON in
+place and refuse to proceed. Plan paths reject traversal identifiers and
+symlinks that resolve outside their store, including the active pointer, plan
+directory, and archive paths.
 
 Ordered campaigns store `ordered: true` and advance one step at a time.
 Scoped campaigns also store `scope` with the worktree root, initial commit,
@@ -191,55 +197,63 @@ Step: `id` (integer), `title`, `success_criteria`, `status` (`pending`,
 verifier here), `verify_command_literal` (`true` when that adopted command looks
 like `@NAME` and must never be read as a check; `step_check` in
 `mythify_checks.py` is the one place `@NAME` is interpreted),
-`verification_anchor` (`{"after_sha256": <hex or null>}`),
-`updated_at`, `started_commit` (the git commit when the step went in progress,
-null outside git), `started_at`, `strict_gate_waived`, `test_drop_partial`
-(`reason`, `baseline`, `baseline_id`, `current`, `command`, and `check` plus
+`verification_anchor` (`{"after_sha256": <hex or null>}`), `updated_at`,
+`started_commit` (the git commit when the step went in progress, null outside
+git), `started_at`, `strict_gate_waived`, `test_drop_partial` (`reason`,
+`baseline`, `baseline_id`, `current`, `command`, and `check` plus
 `check_template` when the step's verifier is a named check; a step that stores a
-literal command is held to that command; stamped when `--accept-test-drop` recorded a partial pass, kept with
-`completed_count` once a full run completes the step; `test_drop_accepted` on
-older completed steps is historical), `risk` (`level: "high"`, `paths`, `review`, `human_input`,
-stamped when the step's changed paths were high risk), `human_input` (the
-person's words from `--human-input`), and `risk_gate_waived` (`true` when
-`MYTHIFY_RISK_GATE=0` let a high-risk completion through). A step already in
-progress keeps its first `started_commit` and `started_at`. Imported steps add `source_id`,
-`wave`, `phase`, and `artifact_checked: true` when the task's box was checked
-in the artifact; such a step still imports as `pending`. A step written before 6.0 may carry an integer
-`verification_cursor`; it is still read and is dropped when the step restarts.
+literal command is held to that command; stamped when `--accept-test-drop`
+recorded a partial pass, kept with `completed_count` once a full run completes
+the step; `test_drop_accepted` on older completed steps is historical), `risk`
+(`level: "high"`, `paths`, `review`, `human_input`, stamped when the step's
+changed paths were high risk), `human_input` (the person's words from
+`--human-input`), and `risk_gate_waived` (`true` when `MYTHIFY_RISK_GATE=0` let
+a high-risk completion through). A step already in progress keeps its first
+`started_commit` and `started_at`. Imported steps add `source_id`,
+`import_revision` (renewed on each refresh that changes the step), `wave`,
+`phase`, `depends_on` and `fixes` when the task has them, and
+`artifact_checked: true` when the task's box was checked in the artifact; such a
+step still imports as `pending`. Refreshing or reopening can add
+`previous_import_completions`, `previous_import_attempts`,
+`previous_test_drop_partials`, and `recovery_risk_paths` (prior high-risk paths,
+removed once the step passes the risk check). A step written before 6.0 may
+carry an integer `verification_cursor`; it is still read and is dropped when the
+step restarts.
 
 Verification record (`verifications.jsonl`, one JSON object per line):
 
-- executed: `id` (`v-<stamp>-<12 hex>`), `kind: "executed"`, `claim`,
-  `command`, `exit_code`, `duration_seconds`, `stdout_tail`, `stderr_tail`
-  (redacted, last 4000 characters), `verified`, `timestamp`, `provenance`
-  (`git_commit`, `worktree_clean`, `worktree_digest`, `mythify_version`,
-  `environment_digest`),
+- executed: `id` (`v-<stamp>-<12 hex>`), `kind: "executed"`, `claim`, `command`,
+  `exit_code`, `duration_seconds`, `stdout_tail`, `stderr_tail` (redacted, last
+  4000 characters), `verified`, `timestamp`, `provenance` (`git_commit`,
+  `worktree_clean`, `worktree_digest`, `mythify_version`, `environment_digest`),
   `artifacts` (`stdout` and `stderr`, each `path`, `bytes`, `source_bytes`,
   `sha256`, `truncated`, `redacted`, `raw_sha256` (digest of the exact captured
   bytes), `invalid_utf8` (decoding replaced bytes)), optional `trial` (the
   pre-run receipt of `trial compare`: binding, pins, policy, parent, edit),
-  optional `test_count` (display only),
-  optional `test_count_drop` (`previous`, `previous_id`, `current`; set when a
-  passing run executed fewer tests than the highest earlier passing count of
-  the same command that retained ledger evidence still shows, counting valid
-  retained drop notes), optional `reused_from` (the original run's id) with
-  `reused_duration_seconds` (a reused record copies `exit_code`, `verified`,
-  `test_count`, and the output tails, has `duration_seconds: 0`, and no
-  artifacts), optional `check` (the name of the named check that produced the
+  optional `test_count` (used by the zero-test refusal, the test-count baseline,
+  and reuse), optional `test_count_drop` (`previous`, `previous_id`, `current`;
+  set when a passing run executed fewer tests than the highest earlier passing
+  count of the same command that retained ledger evidence still shows, counting
+  valid retained drop notes), optional `reused_from` (the original run's id)
+  with `reused_duration_seconds` (a reused record copies `exit_code`,
+  `verified`, `test_count`, and the output tails, has `duration_seconds: 0`, and
+  no artifacts), optional `check` (the name of the named check that produced the
   run) with `check_template` (the stored command before `{files}` expanded),
-  optional `lineage`, then context: `plan`, `step_id`, `step_title`,
-  `step_status` for `verify run` and `plan verify`; `map`, `ticket_id`,
-  `ticket_title`, `ticket_type` for `map verify`; `review` and `proof_mode`
-  for `review prove`. Records that older versions stamped with `product` and
-  `outcome_id` are still read; the keys only mark them as scoped.
-  Outcome iterations append an executed record without `id` that carries
-  `outcome`, `iteration`, `outcome_verify`, and `outcome_metric`.
-  `plan verify` stamps its own step. `verify run` and outcome records stamp
-  the in-progress step whose stored `verify_command` equals the command (a
-  `verify check NAME` record also matches a step whose `verify_command` is
-  `@NAME`),
-  searching the active plan first and then every other plan, and otherwise
-  the first in-progress step of the active plan.
+  optional `lineage`, `import_revision` (runs for an imported step),
+  `artifact_error` (output could not be saved), and `campaign_refusal` (why a
+  campaign rejected the run, with `verified: false`), then context: `plan`,
+  `step_id`, `step_title`, and `step_status` on every new record, null when no
+  step applies; `map`, `ticket_id`, `ticket_title`, `ticket_type` for
+  `map verify`; `review` and `proof_mode` for `review prove`. Records that older
+  versions stamped with `product` and `outcome_id` are still read; the keys only
+  mark them as scoped. Outcome iterations append an executed record without `id`
+  or `artifacts` that carries `outcome`, `iteration`, `outcome_verify`, and
+  `outcome_metric`. An `outcome check --audit` record carries `outcome` and
+  `audit: true` instead. `plan verify` stamps its own step. `verify run` and
+  outcome records stamp the in-progress step whose stored `verify_command`
+  equals the command (a `verify check NAME` record also matches a step whose
+  `verify_command` is `@NAME`), searching the active plan first and then every
+  other plan, and otherwise the first in-progress step of the active plan.
 - attested: `kind: "attested"`, `claim`, `evidence`, `verified: null`,
   `timestamp`, and the step context.
 
@@ -252,46 +266,57 @@ Memory (`memory.json`): `entries` (`key`, `value`, `category` of `fact`,
 `decision`, `discovery`, or `state`, `timestamp`) and `metadata` (`created`,
 `last_updated`, `total_entries`). Keys are unique; `memory set` overwrites.
 
-Lesson: `title`, `detail`, `tags`, `created`. Reflection: `action`, `outcome`
-(`success`, `partial`, `failure`), `observation`, `root_cause`, `next`,
-`lesson` (also saved as a lesson tagged `auto-reflected`), `timestamp`.
+Lesson: `id` (`l-<32 hex>`), `title`, `detail`, `tags`, `created`, `status`
+(`proposed`, `accepted`, `disabled`, `superseded`), and when set
+`original_words`, `rule`, `applicability`, `plan`, `step_id`, `evidence`
+(`{id, revision}` references), `intervention_id`, and `updated` (stamped by
+`lesson status`).
+
+Reflection: `action`, `outcome` (`success`, `partial`, `failure`),
+`observation`, `root_cause`, `next`, `lesson` (also saved as a lesson tagged
+`auto-reflected`), `timestamp`. With `--failed-check` it also has `id`
+(`i-<32 hex>`), `failed_check` (`{id, revision}`), `plan`, `step_id`, `command`,
+`import_revision`, and `intervention`.
 
 Outcome (`outcomes/<slug>/goal.json`): `id`, `goal`, `success_criteria`,
 `verify_command`, `metric_command`, `metric_floor`, `agent_command`,
-`max_iterations`, `iteration_count`, `max_cost`, `cost_spent`,
-`escalate_after`, `allowed_paths`, `frozen_paths`, `status` (`active`,
-`succeeded`, `failed`, `stopped`), `created`, `updated`, `last_verified`,
-`best_metric_score`, `stop_reason`, `supersedes`, and when set
-`frozen_baseline` (written only with `--frozen-paths`: `manifest`, each
-covered path mapped to the sha256 of its bytes at start; `outcome start`
-stores frozen paths relative to the project root and refuses one outside the
-root or naming no existing file or directory), `scope_baseline`
-(`git_commit` and `ignore_rules` when `outcome run` first watches paths),
-`superseded_by`, `evidence_stale`, `last_audit`, and `attempt_started`
-(`iteration`, `started`, `prior_cost_spent`). `outcome run` writes
-`attempt_started` and charges the iteration and a default cost of 1.0 before
-the agent runs, then reconciles the cost with the reported one; a check or run
-that finds the marker left by a process that ended early logs that iteration
-with `interrupted: true` and keeps it counted. Each `iterations.jsonl` line
-holds the iteration number, the `verify` and `metric` runs, cost,
-`cost_unbounded` (the agent reported a cost too large for a float, which
-spends the whole `max_cost`), `scope_violations`, `frozen_violations`,
+`max_iterations`, `iteration_count`, `max_cost`, `cost_spent`, `escalate_after`,
+`allowed_paths`, `frozen_paths`, `status` (`active`, `succeeded`, `failed`,
+`stopped`), `created`, `updated`, `last_verified`, `best_metric_score`,
+`stop_reason`, `supersedes`, and when set `frozen_baseline` (written only with
+`--frozen-paths`: `manifest`, each covered path mapped to the sha256 of its
+bytes at start; `outcome start` stores frozen paths relative to the project root
+and refuses one outside the root or naming no existing file or directory),
+`scope_baseline` (`git_commit` and `ignore_rules` when `outcome run` first
+watches paths), `superseded_by`, `evidence_stale`, `last_audit`, and
+`attempt_started` (`iteration`, `started`, `prior_cost_spent`). `outcome run`
+writes `attempt_started` and charges the iteration and a default cost of 1.0
+before the agent runs, then reconciles the cost with the reported one; a check
+or run that finds the marker left by a process that ended early logs that
+iteration with `interrupted: true` and keeps it counted. Each `iterations.jsonl`
+line holds `iteration`, `timestamp`, `notes`, `agent` (the agent run, or null),
+`cost`, `cost_unbounded` (the agent reported a cost too large for a float, which
+spends the whole `max_cost`), `cost_spent`, `verify`, `metric`,
+`metric_regressed`, `metric_floor_unmet`, `verified`, `scope_violations`,
+`frozen_violations`, `status_after`, and `next_action`. An audit line has
+`audit: true` and only `iteration`, `timestamp`, `notes`, `verify`, `verified`,
 `status_after`, and `next_action`. A metric number too large for a float is
 recorded as no score.
 
 Map (`maps/<slug>.json`): `id`, `destination`, `notes`, `status` (`charting`,
-`clear`, `promoted`), `tickets`, `fog`, `out_of_scope`, `decisions`,
-`created`, `updated`. A ticket holds `id` (`T1`...), `title`, `question`,
-`type` (`research`, `prototype`, `grilling`, `task`), `mode` (`afk`, `hitl`),
-`status` (`open`, `closed`, `out_of_scope`), `blocked_by`, `claimed_by`,
-`claimed_at`, `resolution`, `human_input`, `resolved_at`, `created`,
-`verification_anchor`, and optional `verify_command` and
-`human_input_waived`. A decision or out-of-scope entry made from a waived
-ticket also carries `human_input_waived`, and `map promote` copies it into
-the plan's `source`.
+`clear`, `promoted`), `tickets`, `fog`, `out_of_scope`, `decisions`, `created`,
+`updated`, and `promoted_plan` after `map promote`. A ticket holds `id`
+(`T1`...), `title`, `question`, `type` (`research`, `prototype`, `grilling`,
+`task`), `mode` (`afk`, `hitl`), `status` (`open`, `closed`, `out_of_scope`),
+`blocked_by`, `claimed_by`, `claimed_at`, `resolution`, `human_input`,
+`resolved_at`, `created`, `verification_anchor` (set by `map claim`), and
+optional `verify_command`, `verified_command` (the command whose passing run
+closed the ticket), and `human_input_waived`. A decision or out-of-scope entry
+made from a waived ticket also carries `human_input_waived`, and `map promote`
+copies it into the plan's `source`.
 
-Review (`reviews/<slug>.json`, `schema_version` 1, `kind`
-`blast_radius_review`): `name`, `status`, `changed_paths`,
+Review (`reviews/<slug>.json`, `schema_version` 1, `kind` `blast_radius_review`,
+`review_type` `blast_radius`): `name`, `status`, `changed_paths`,
 `change_fingerprint`, `safety_fact`, `risks`, `merge_gate`, `created`,
 `updated`, `evidence_status`. Never rewritten; proof status is derived from
 linked records at read time.
@@ -318,20 +343,29 @@ Report cursor (`reports/<cursor>.json`): `cursor`, `updated_at`,
 timestamp. Event keys are record ids or content digests, so two events in the
 same second are neither dropped nor replayed.
 
+The other markers each hold `version: 1`. `attention.<cursor>.json` has
+`fingerprint`, `reason`, and `timestamp`. `prompt.<cursor>.json` has digests
+under `focus`, `task`, `constraints`, `map`, `outcome`, and `lessons`; while an
+unpromoted map is active it has only `focus`, `map`, and `lessons`.
+`turn.<cursor>.json` has `plan`, `step`, `contract`, and `issue`.
+
 ### Durability
 
-JSON files are written to a temp file and renamed into place. JSONL appends
-take a directory lock under `locks/` whose owner file names the writing
-process; a lock left by a dead process is removed. `outcome check`, `outcome
-run`, and `outcome check --audit` take the same kind of lock on the outcome's
-`goal.json` for the whole call and re-read the goal under it, so a concurrent
-call on the same outcome exits 1 without running anything and cannot spend an
-iteration twice. Standard plan reads preserve unreadable JSON in place and
-warn without using the record. Other JSON readers quarantine a file that
-fails to parse as `<name>.corrupt-<stamp>` with a warning, and a malformed
-JSONL line is skipped with a warning. `logs compact` copies the whole raw log
-to `logs/archive/` before trimming, keeps retained lines byte for byte so the
-hash chain still links, and leaves every verification artifact in place.
+JSON files are written to a temp file and renamed into place. JSONL appends take
+a directory lock under `locks/` whose owner file names the writing process; a
+lock left by a dead process is removed. `outcome check`, `outcome run`, and
+`outcome check --audit` take the same kind of lock on the outcome's `goal.json`
+for the whole call and re-read the goal under it, so a concurrent call on the
+same outcome exits 1 without running anything and cannot spend an iteration
+twice. Standard plan reads preserve unreadable JSON in place and warn without
+using the record. Read-only commands (`status`, `attention`, `verify gate`,
+`route`, `prompt`, `summary`, `report --metrics`, and `campaign status`,
+`prompt`, and `watch`) leave a damaged JSON file in place and warn. Most other
+JSON readers move it to `<name>.corrupt-<stamp>` with a warning. An unreadable
+lesson file is skipped in place without a warning, and a malformed JSONL line is
+skipped with a warning. `logs compact` copies the whole raw log to
+`logs/archive/` before trimming, keeps retained lines byte for byte so the hash
+chain still links, and leaves every verification artifact in place.
 
 ## Evidence rules
 
@@ -348,31 +382,31 @@ hash chain still links, and leaves every verification artifact in place.
 - Strict gate. `step ID completed RESULT` needs a non-empty RESULT and, unless
   `MYTHIFY_REQUIRE_VERIFIED_STEP` is `0`, `false`, `no`, or `off`, an executed
   record with `verified: true` and exit 0, recorded after the step's anchor,
-  carrying this plan and step id (context-free records from older versions
-  still match on a non-imported plan), and running the stored
+  carrying this plan and step id (context-free records from older versions still
+  match on a plan without `strict_context`), and running the stored
   `verify_command` exactly. A waived completion is stamped
-  `strict_gate_waived: true` with a warning. A later failure of the same
-  command after the anchor cancels a pass in any scope. Under strict context
-  only a new pass on the same step restores it. A pass on another step cannot
-  replace the original proof or its source revision. When the commit or
-  worktree digest moved after the passing run, completion warns, and on an
-  imported (`strict_context`) plan it refuses. The digest leaves the resolved
-  state directory out, so ledger writes never move it. The test-count baseline
-  is the highest earlier passing count of the same command that the retained
-  ledger shows. A valid `test_count_drop` note on an earlier run or on the
-  satisfying run can preserve the earlier count after compaction archives the
-  original run. A lower count produces a warning. In `strict_context` it
-  blocks completion. `--accept-test-drop REASON` on a current, risk-clear run
-  stamps `test_drop_partial` on the step under the serialized plan save and
-  still refuses (`partial_candidate` on the verdict); status, result, evidence
-  window and campaign checkpoint do not change. While the note is open, any run
-  below its stored floor, without a count, or of another verifier is refused in
-  every mode (`partial_blocked`), and `verify gate` reports it read-only. A
-  satisfying run with a recorded count of 0, or with a recognized zero-test line
-  when no count was read (a per-package `[no test files]` line never counts: the
-  record keeps only an output tail), is refused in every plan with or without a baseline
-  (`zero_tests` on the verdict); `--accept-test-drop` never waives it, and only
-  the `MYTHIFY_REQUIRE_VERIFIED_STEP=0` opt-out only applies to eligible
+  `strict_gate_waived: true` with a warning. A later failure of the same command
+  after the anchor cancels a pass in any scope. Under strict context only a new
+  pass on the same step restores it. A pass on another step cannot replace the
+  original proof or its source revision. When the commit or worktree digest
+  moved after the passing run, completion warns, and on a `strict_context`
+  (imported or campaign) plan it refuses. The digest leaves the resolved state
+  directory out, so ledger writes never move it. The test-count baseline is the
+  highest earlier passing count of the same command that the retained ledger
+  shows. A valid `test_count_drop` note on an earlier run or on the satisfying
+  run can preserve the earlier count after compaction archives the original run.
+  A lower count produces a warning. In `strict_context` it blocks completion.
+  `--accept-test-drop REASON` on a current, risk-clear run stamps
+  `test_drop_partial` on the step under the serialized plan save and still
+  refuses (`partial_candidate` on the verdict); status, result, evidence window
+  and campaign checkpoint do not change. While the note is open, any run below
+  its stored floor, without a count, or of another verifier is refused in every
+  mode (`partial_blocked`), and `verify gate` reports it read-only. A satisfying
+  run with a recorded count of 0, or with a recognized zero-test line when no
+  count was read (a per-package `[no test files]` line never counts: the record
+  keeps only an output tail), is refused in every plan with or without a
+  baseline (`zero_tests` on the verdict), and `--accept-test-drop` never waives
+  it. The `MYTHIFY_REQUIRE_VERIFIED_STEP=0` opt-out applies only to eligible
   steps. Imported steps and ordered campaigns still require evidence.
 - Named checks. `.mythify/checks.json` is `{"schema_version": 1, "checks":
   {NAME: {"command", "description", "updated"}}}` with names matching
@@ -394,29 +428,32 @@ hash chain still links, and leaves every verification artifact in place.
 - Gate command. `verify gate [--plan NAME] [--json]` runs
   `evaluate_step_evidence` for each in-progress step, with no test-drop reason
   and no human input, and never executes a command or writes state. It exits 0
-  when campaign scope and imported requirements hold and every in-progress
-  step is accepted. The gate checks completed and active imports and the next
-  step when idle. A changed or unavailable requirement, stale evidence or
-  a zero-test run exits 2. Strict plans also reject a test-count drop or a
-  high-risk step missing review or approval. Failures include a reason and
-  next action on stderr.
-  It ignores `MYTHIFY_REQUIRE_VERIFIED_STEP=0`: a hook asks whether evidence
-  exists, not whether the session waived the rule. With no active plan pointer
-  it exits 0; a `--plan` or active pointer that names a missing or unreadable
-  plan exits 1. It resolves the state directory without creating anything
+  when campaign scope and imported requirements hold and every in-progress step
+  is accepted. The gate checks completed and active imports and the next step
+  when idle. Missing or stale passing evidence, a zero-test run, a run below an
+  open partial-pass floor, a changed or unavailable requirement, or a campaign
+  scope violation exits 2. Strict plans also reject a test-count drop or a
+  high-risk step missing review or approval. Failures include a reason and next
+  action on stderr. It ignores `MYTHIFY_REQUIRE_VERIFIED_STEP=0`: a hook asks
+  whether evidence exists, not whether the session waived the rule. With no
+  active plan pointer it exits 0; a `--plan` or active pointer that names a
+  missing or unreadable plan, or a campaign whose scope cannot be inspected,
+  exits 1. It resolves the state directory without creating anything
   (`needs_state: "readonly"`), reads review files without quarantining a
   malformed one, and treats that file as covering nothing.
 - Reuse. `verify run --reuse` and `plan verify --reuse` look for the newest
   executed record with the identical command, `git_commit`, `worktree_digest`
   (both non-null), `mythify_version`, and `environment_digest`. They reuse it
-  only when it passed, is not a no-op or zero-test pass, and, if it is itself
-  a reused record, only through its original; otherwise the command runs and
-  one `[INFO]` line says why. A newer run of the command at the same commit
-  and worktree digest that did not pass cancels the reuse, whatever its
-  environment digest, and a record with `test_count` 0 is never reused. The environment digest hashes the platform,
-  `PATH`, the command's first program (resolved path, size, mtime), and the
-  variables named in `MYTHIFY_REUSE_ENV`. It does not cover files ignored by
-  `.gitignore`, services, or the network, so reuse is opt-in.
+  only when it passed, is not a no-op or zero-test pass, and, if it is itself a
+  reused record, only through its original. For an imported step, the original
+  must also carry the same plan, step id, and `import_revision`, and the task's
+  requirements must be current. Otherwise the command runs and one `[INFO]` line
+  says why. A newer run of the command at the same commit and worktree digest
+  that did not pass cancels the reuse, whatever its environment digest, and a
+  record with `test_count` 0 is never reused. The environment digest hashes the
+  platform, `PATH`, the command's first program (resolved path, size, mtime),
+  and the variables named in `MYTHIFY_REUSE_ENV`. It does not cover files
+  ignored by `.gitignore`, services, or the network, so reuse is opt-in.
 - Anchors. `step ID in_progress`, `plan verify`, and `map claim` store
   `verification_anchor`, the hash of the ledger's last line; only later
   records count. Every new plan stores one too, and a step completed straight
@@ -427,19 +464,20 @@ hash chain still links, and leaves every verification artifact in place.
   step or claim timestamp count.
 - Executed versus attested. `verify claim` records a self-report with
   `verified: null`. It never satisfies a gate.
-- No-op warnings. A verify command whose exit status is 0 on every path draws
-  a `[WARN]` when stored on a step and an attention item in `status` when it
+- No-op warnings. A verify command whose exit status is 0 on every path draws a
+  `[WARN]` when stored on a step and an attention item in `status` when it
   passes. `noop_verifier_reason` reads the command's `;`, newline, `&&`, and
   `||` list without running it and recognizes `true`, `/usr/bin/true`, `:`,
-  `exit 0`, a bare `exit`, and `echo` or `printf` without a pipe or
-  redirection, also behind `env`, `command`, or `sh -c`, so `true;`,
-  `pytest || true`, and `pytest; echo done` are flagged. It is a heuristic
-  that catches common forms, not a guarantee: a group that does not wrap the
-  whole command (a wrapping `( ... )` or `{ ...; }` is unwrapped first), a
-  conditional, a background job, `set -e`, or a backslash outside single
-  quotes makes it answer "not a no-op". A pass whose output says no tests
-  ran is flagged the same way. These are advisory for steps; `review prove`
-  refuses a command it flags.
+  `exit 0`, a bare `exit`, and `echo` or `printf` without a pipe or redirection,
+  also behind `env`, `command`, or `sh -c`, so `true;`, `pytest || true`, and
+  `pytest; echo done` are flagged. It is a heuristic that catches common forms,
+  not a guarantee: a group that does not wrap the whole command (a wrapping
+  `( ... )` or `{ ...; }` is unwrapped first), a conditional, a background job,
+  `set -e`, or a backslash outside single quotes makes it answer "not a no-op".
+  A pass whose output says no tests ran is also flagged in `status`, and the
+  strict gate refuses it. A no-op verifier only warns on a step written by hand.
+  An imported step with a missing or no-op Verify command is refused, and
+  `verify check --set` and `review prove` refuse a command it flags.
 - Human gates. `map resolve` on a `hitl` ticket (`grilling`, `prototype`, or
   `--mode hitl`) refuses without a non-empty `--human-input`. Mythify records the words but cannot verify who
   supplied them. `MYTHIFY_REQUIRE_HUMAN_INPUT=0` waives this and
@@ -448,19 +486,22 @@ hash chain still links, and leaves every verification artifact in place.
   session while the work it governs is live: a ticket until its map is
   promoted, and a decision the active plan carried from its map. `map show`
   and `plan show` mark waived decisions.
-- Fail closed. With `MYTHIFY_DISABLE_RUN=1`, `verify run`, `verify check NAME`, `plan verify`,
-  `map verify`, `outcome check`, `outcome run`, and `review prove`
-  execute nothing, record nothing, and exit 2.
+- Fail closed. With `MYTHIFY_DISABLE_RUN=1`, `verify run`, `verify check NAME`,
+  `plan verify`, `map verify`, `outcome check`, `outcome run`, `review prove`,
+  and `trial compare` execute nothing, record nothing, and exit 2.
 - Material. Route output, prompt packets, maps, reviews,
   lineage, and anything a delegated worker returns are material. Only an
   executed record is proof.
 
-`status` runs the attention detectors over durable state: failed checks,
-no-op or zero-test passes, ledger chain breaks, legacy opt-outs, waived
-strict and human gates, stale or
-drifted outcome evidence, open Critical godaudits findings, and godplans or
-godaudits counter drift. Issues sort before warnings, then the list is
-truncated to `--recent` with the omitted count.
+`status` runs the attention detectors over durable state: failed steps, failed
+checks, attested claims, recent evidence that leans on attested claims, eight or
+more records since the last executed check, no-op or zero-test passes,
+test-count drops, ledger chain breaks, legacy opt-outs, waived strict and human
+gates, findings reviews with open findings, no convergence by round three, or
+stale coverage, failed outcomes, stale or drifted outcome evidence, open
+Critical godaudits findings, and godplans or godaudits counter drift. Issues
+sort before warnings, then the list is truncated to `--recent` with the omitted
+count.
 
 ## MCP adapter
 
@@ -529,7 +570,9 @@ versions are `2026-07-28`, `2025-11-25`, `2025-06-18`, `2025-03-26`, and
 | `MYTHIFY_MAP_CLAIMANT` | default claimant for `map claim` |
 | `MYTHIFY_AGENT_POLICY` | path to the user's routing policy file for `route`; overrides `~/.agents/policy.json`; a path that does not exist means no policy |
 | `MYTHIFY_MCP_CALL_TIMEOUT` | MCP per-call timeout in seconds, default 900 |
-| `HOME` | locates `~/.mythify/lessons` |
+| `HOME` | locates `~/.mythify/lessons`, the default routing policy file, and the paths `doctor` inspects |
+| `XDG_CONFIG_HOME` | locates the default global Git ignore file for source digests and campaign scope, and host settings for `doctor` |
+| `XDG_DATA_HOME` | locates the user installation that `doctor` checks |
 
 `MYTHIFY_COST=<n>` is not an environment variable: an `outcome run` agent
 prints it on stdout to report the cost of an iteration. A negative value
@@ -761,7 +804,6 @@ stdout cannot be parsed as evidence. Path isolation is advisory: operating
 system separation of subjects from the controller is the host's job.
 `campaign learn --verification` cites such records without making learning
 evidence.
-
 
 ### 2026-12-18: use the current task for catch-up and continuation
 

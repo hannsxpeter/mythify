@@ -107,14 +107,17 @@ dashes and emoji, and its `prose` check runs
 
 ## No model or vendor names in the product
 
-Mythify works with any host and any model, and it never names, ranks, routes
-to, or spawns one. Runtime code, help text, the protocol, the skills, and
-product docs name no AI model, provider, or vendor. The exceptions are host
-setup file locations in `docs/mcp.md` and the installer, historical records
-(`CHANGELOG.md`), and the literal file name
-`CLAUDE.md`. The lint `model-agnostic` check enforces it everywhere except
-those exceptions; its denylists live in `scripts/lint.py`, and
-[docs/maintainers/MAINTAINING.md](docs/maintainers/MAINTAINING.md) lists their scope.
+Mythify works with any host and any model, and it never names, ranks, routes to,
+or spawns one. Runtime code, help text, the protocol, the skills, and product
+docs name no AI model, provider, or vendor. The lint `model-agnostic` check
+forbids model names in every file except `CHANGELOG.md`, `scripts/lint.py`, and
+`tests/test_lint.py`, and forbids vendor names in the shipped product surfaces.
+Host setup details in `docs/mcp.md`, the installer, and
+`scripts/host_paths.json` sit outside the vendor rule, and a few exact tokens
+such as the file name `CLAUDE.md` are allowed. The denylists live in
+`scripts/lint.py`, and
+[docs/maintainers/MAINTAINING.md](docs/maintainers/MAINTAINING.md) lists their
+scope.
 
 ## Design changes
 

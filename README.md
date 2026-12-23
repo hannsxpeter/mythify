@@ -60,8 +60,9 @@ cd mythify
 </details>
 
 The installer adds `mythify`, `mythify-mcp` and `mythify-uninstall` to
-`~/.local/bin`, installs skills for the agent hosts it detects, and initializes
-the project. Add `~/.local/bin` to your `PATH` if needed.
+`~/.local/bin`, installs skills into the
+[agent folders it checks](docs/guide.md#standalone-archive-uninstalling-and-skills),
+and initializes the project. Add `~/.local/bin` to your `PATH` if needed.
 
 Run `mythify doctor` to [check your installation](docs/guide.md#check-an-installation)
 for old versions, changed skills, broken launchers and host configuration
