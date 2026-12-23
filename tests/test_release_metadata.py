@@ -24,8 +24,11 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn("ROADMAP.md", names)
         self.assertNotIn("roadmap.md", names)
         roadmap = self.text("docs/maintainers/ROADMAP.md")
-        for item in ("O1", "O2", "O3", "O4", "O5", "N1", "N2", "N3", "N4", "B1", "B2"):
+        for item in ("O1", "O2", "O3", "O4", "O5", "N1", "N2", "N3", "N4", "B2"):
             self.assertIn("- **{0}** ".format(item), roadmap)
+        active, dropped = roadmap.split("\n## Dropped bets\n")
+        self.assertNotIn("- **B1** ", active)
+        self.assertIn("- **B1** ", dropped)
         self.assertNotIn("- **B3** ", roadmap)
         self.assertNotIn("product show", roadmap)
 
