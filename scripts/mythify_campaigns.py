@@ -242,8 +242,9 @@ def campaign_view(slug, plan):
     return view
 
 
-def build_campaign_prompt(state, name=None, attention=None):
+def build_campaign_prompt(state, name=None, attention=None, *, lessons=True):
     from mythify_attention import attention_lines, build_attention
+    from mythify_learning import add_lesson_lines
 
     slug, plan = load_campaign(state, name)
     if plan is None:
@@ -299,12 +300,13 @@ def build_campaign_prompt(state, name=None, attention=None):
         "the work, runs checks, and reports results. No worker or background executor is started."
     )
     lines.append("Guardrail: " + guardrail)
-    return add_checks_line({
+    payload = add_checks_line({
         "kind": "campaign", "selected_kind": "campaign", "title": "Campaign prompt packet",
         "source": {"type": "plan", "id": slug}, "context": view,
         "task_attention": attention,
         "next_prompt": "\n".join(lines), "guardrail": guardrail,
     }, state)
+    return add_lesson_lines(payload, state, attention) if lessons else payload
 
 
 def _prefix_list(items, label):

@@ -81,7 +81,7 @@ def _lesson_changes(previous, lessons):
 
 def _snapshot(state, args, attention):
     from mythify_checks import load_checks, step_check
-    from mythify_learning import recommendations
+    from mythify_learning import prompt_lessons
     from mythify_maps import load_map
     from mythify_outcomes import load_outcome
     from mythify_router import latest_executed_verification, standalone_failure
@@ -99,7 +99,7 @@ def _snapshot(state, args, attention):
     if not isinstance(meta, dict) or meta and not campaign_metadata(plan):
         raise ValueError("Campaign metadata is unreadable.")
     current = attention["criteria"] is not None
-    lessons = recommendations(state, slug, step_id) if current else []
+    lessons, _ = prompt_lessons(state, attention)
     for item in meta.get("lessons", []) if current else ():
         lessons.append({"id": "campaign-" + revision_digest(item)[:16], "rule": item["text"],
                         "evidence": item.get("verification_refs", [])})
@@ -144,7 +144,8 @@ def _deliver(args, state, path):
             print(json.dumps({"update": "unchanged", "next_prompt": ""}))
         return
     if baseline:
-        packet = build_prompt_packet("next", state, goal=args.goal, verify_command=args.verify, attention=attention)
+        packet = build_prompt_packet("next", state, goal=args.goal, verify_command=args.verify,
+                                     attention=attention, lessons=False)
         if packet.get("error"):
             raise ValueError(packet["error"])
         lines = [packet["next_prompt"]]

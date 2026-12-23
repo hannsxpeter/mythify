@@ -81,6 +81,26 @@ def plan_slug_taken(state, slug):
     return False
 
 
+def load_archived_plan(state, slug):
+    """The newest archived plan with this slug, or None. Slugs are never reused."""
+    plan_path(state, slug)  # refuse an invalid slug before it reaches a pattern
+    archive = checked_plan_path(state, plans_dir(state) / "archive")
+    stamped = sorted(
+        path for path in archive.glob(slug + "-*.json")
+        if len(path.stem) == len(slug) + 15 and path.stem[-14:].isdigit()
+    )
+    for path in stamped[::-1] + [archive / (slug + ".json")]:
+        if not path.is_file():
+            continue
+        try:
+            plan = json.loads(checked_plan_path(state, path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # Leave a damaged archive in place.
+        if isinstance(plan, dict) and isinstance(plan.get("steps"), list):
+            return plan
+    return None
+
+
 def active_pointer_path(state):
     return checked_plan_path(state, plans_dir(state) / "active")
 

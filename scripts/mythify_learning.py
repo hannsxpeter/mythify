@@ -11,12 +11,13 @@ from mythify_import_guard import IMPORT_REVISION, import_issue
 from mythify_io import read_jsonl
 from mythify_lineage import revision_digest
 from mythify_memory import LESSON_STATUSES, load_lessons
-from mythify_plans import load_plan
+from mythify_plans import load_archived_plan, load_plan
 from mythify_runtime_helpers import parse_iso_timestamp
 
 VERIFY_ID = re.compile(r"v-[0-9]{14}-[a-f0-9]{12}")
 RECOMMENDATION_LIMIT = 5
 EVIDENCE_LIMIT = 16
+MORE_LESSONS = "More accepted lessons: mythify lesson list --scope project --status accepted"
 TRIAL_HINT = "For an instruction change, use trial compare with a pinned manifest and evaluator."
 
 
@@ -138,12 +139,17 @@ def verification_reference(record):
     return {"id": record["id"], "revision": revision_digest(record)}
 
 
-def _resolve_reference(state, records, reference):
+def _resolve_reference(state, records, reference, seen=None):
+    """Find a pinned run. SEEN caches the artifact check by run ID for one read."""
     run_id = reference.get("id") if isinstance(reference, dict) else None
     record = records.get(run_id) if isinstance(run_id, str) else None
-    if record and _eligible(state, record) and reference == verification_reference(record):
-        return record
-    return None
+    if not record or reference != verification_reference(record):
+        return None
+    if seen is None:
+        return record if _eligible(state, record) else None
+    if run_id not in seen:
+        seen[run_id] = _eligible(state, record)
+    return record if seen[run_id] else None
 
 
 def _plan_step(state, plan, step_id):
@@ -204,7 +210,7 @@ def _matching_scope(lesson, plan, step):
     )
 
 
-def check_lesson_evidence(state, lesson, records=None):
+def check_lesson_evidence(state, lesson, records=None, seen=None):
     """Resolve all pinned references again; a stale or missing run voids the set."""
     refs = lesson.get("evidence")
     if not isinstance(refs, list) or not 1 <= len(refs) <= EVIDENCE_LIMIT:
@@ -212,14 +218,25 @@ def check_lesson_evidence(state, lesson, records=None):
     records = verification_records(state) if records is None else records
     resolved = []
     for ref in refs:
-        row = _resolve_reference(state, records, ref)
+        row = _resolve_reference(state, records, ref, seen)
         if not row or not _matching_scope(lesson, row.get("plan"), row.get("step_id")):
             return []
         resolved.append(row)
     return resolved
 
 
-def recommendations(state, plan, step):
+def _lesson_item(lesson, proofs):
+    when = lesson.get("applicability")
+    return {
+        "id": lesson["id"], "scope": "project", "plan": lesson.get("plan"),
+        "step_id": lesson.get("step_id"), "title": str(lesson.get("title") or "")[:120],
+        "rule": str(lesson.get("rule") or lesson.get("detail") or "")[:360],
+        "applicability": when.strip()[:200] if isinstance(when, str) else "",
+        "evidence": [verification_reference(row) for row in proofs],
+    }
+
+
+def recommendations(state, plan, step, records=None, seen=None):
     """Return accepted project lessons backed by current, relevant executed evidence."""
     if plan is None:
         return []
@@ -238,12 +255,12 @@ def recommendations(state, plan, step):
         item["id"]: item for item in (load_plan(state, plan) or {}).get("steps", [])
         if isinstance(item, dict) and type(item.get("id")) is int
     } if target is None else {}
-    records = verification_records(state)
+    records = verification_records(state) if records is None else records
     selected = []
     for lesson in sorted(applicable, key=lambda item: (
         item.get("step_id") is not None, item.get("plan") is not None, str(item.get("created", "")),
     ), reverse=True):
-        proofs = check_lesson_evidence(state, lesson, records)
+        proofs = check_lesson_evidence(state, lesson, records, seen)
         if target and target.get("verify_command"):
             relevant = [row for row in proofs if _fits_verifier(state, target, row, checks)]
         else:
@@ -252,17 +269,99 @@ def recommendations(state, plan, step):
                 if row.get("plan") == plan and (step is None or row.get("step_id") == step)
                 and _fits_verifier(state, local_steps.get(row.get("step_id"), target), row, checks)
             ]
-        if any(row["verified"] for row in relevant):
-            selected.append({
-                "id": lesson["id"], "scope": "project", "plan": lesson.get("plan"),
-                "step_id": lesson.get("step_id"), "title": str(lesson.get("title") or "")[:120],
-                "rule": str(lesson.get("rule") or lesson.get("detail") or "")[:360],
-                "applicability": str(lesson.get("applicability") or "")[:200],
-                "evidence": [verification_reference(row) for row in relevant],
-            })
+        if any(row["verified"] for row in _current_runs(state, relevant, checks, seen)):
+            selected.append(_lesson_item(lesson, _current_runs(state, proofs, checks, seen)))
             if len(selected) == RECOMMENDATION_LIMIT:
                 break
     return selected
+
+
+def _requirement_current(state, row):
+    """False when the imported task a run answered has changed since the run."""
+    if row.get(IMPORT_REVISION) is None:
+        return True
+    try:
+        plan = load_plan(state, row.get("plan")) or load_archived_plan(state, row.get("plan"))
+        for step in (plan or {}).get("steps", []):
+            if isinstance(step, dict) and step.get("id") == row.get("step_id"):
+                return (step.get(IMPORT_REVISION) == row[IMPORT_REVISION]
+                        and import_issue(plan, step, state=state) is None)
+    except (OSError, ValueError):
+        pass
+    return False  # Without its task, the run cannot be shown to be current.
+
+
+def _current_runs(state, proofs, checks, seen=None):
+    """Drop runs of a redefined named check or a changed imported task."""
+    seen = {} if seen is None else seen
+    current = []
+    for row in proofs:
+        # Tuple keys keep task answers apart from the artifact answers in SEEN.
+        key = (row.get("plan"), row.get("step_id"), row.get(IMPORT_REVISION))
+        if key not in seen:
+            seen[key] = _requirement_current(state, row)
+        if seen[key] and _fits_verifier(state, None, row, checks):
+            current.append(row)
+    return current
+
+
+def prompt_lessons(state, attention):
+    """Lessons for a prompt, and whether more project-wide ones were left out.
+
+    Lessons proven by the current step's own verifier come first. Project-wide
+    lessons that say when they apply follow, whatever verifier proved them; the
+    reader judges whether they fit. Both need intact, passing evidence.
+    """
+    accepted = [
+        lesson for _, lesson in load_lessons(state / "lessons", "project")
+        if lesson.get("status") == "accepted"
+    ]
+    if not accepted:
+        return [], False
+    records = verification_records(state)
+    seen = {}
+    selected = []
+    if attention and attention.get("criteria") is not None:
+        selected = recommendations(state, attention.get("plan"), attention.get("step"), records, seen)
+    known = {item["id"] for item in selected}
+    general = [
+        lesson for lesson in accepted
+        if lesson["id"] not in known and lesson.get("plan") is None and lesson.get("step_id") is None
+        and isinstance(lesson.get("applicability"), str) and lesson["applicability"].strip()
+    ]
+    checks = load_checks(state) if general else {}
+    count = 0
+    for lesson in sorted(general, key=lambda item: str(item.get("created", "")), reverse=True):
+        proofs = _current_runs(state, check_lesson_evidence(state, lesson, records, seen), checks, seen)
+        if any(row["verified"] for row in proofs):
+            if count == RECOMMENDATION_LIMIT:
+                return selected, True
+            selected.append(_lesson_item(lesson, proofs))
+            count += 1
+    return selected, False
+
+
+def add_lesson_lines(payload, state, attention):
+    """Put accepted lessons into a prompt packet, before its guardrail."""
+    if payload.get("error") or not payload.get("next_prompt"):
+        return payload
+    lessons, more = prompt_lessons(state, attention)
+    if not lessons:
+        return payload
+    lines = ["Lessons from earlier work. Advice only; use the ones that fit this task:"]
+    for item in lessons:
+        # Saved text stays on one line, so it cannot pose as another part of the prompt.
+        rule, when = (" ".join(item[key].split()) for key in ("rule", "applicability"))
+        lines.append("- {0}{1} [{2}]".format(
+            rule, " (applies when: {0})".format(when) if when else "", " ".join(item["id"].split())))
+    if more:
+        lines.append(MORE_LESSONS)
+    prompt = payload["next_prompt"]
+    index = prompt.rfind("\nGuardrail:")
+    index = len(prompt) if index < 0 else index
+    payload["next_prompt"] = prompt[:index] + "\n" + "\n".join(lines) + prompt[index:]
+    payload["lessons"] = lessons
+    return payload
 
 
 def _check_key(row):
