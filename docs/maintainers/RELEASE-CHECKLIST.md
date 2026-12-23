@@ -1,6 +1,6 @@
 # Release checklist
 
-Current release target: `v7.4.0`.
+Current release target: `v7.4.1`.
 
 The ordered commands to cut a Mythify release. [MAINTAINING.md](MAINTAINING.md)
 explains the version model and why each step exists. Run every command from
@@ -9,10 +9,10 @@ commit, and start again from step 3. If a public artifact fails verification,
 resolve it before installing. For a failed or blocked live check, keep the other host
 receipts and retry the affected host after resolving the blocker.
 
-Release assets for 7.4.0:
+Release assets for 7.4.1:
 
 - `mythify.skill`, the packaged `skills/mythify` skill
-- `mythify-cli-7.4.0.tar.gz`, the self-contained CLI with the MCP server
+- `mythify-cli-7.4.1.tar.gz`, the self-contained CLI with the MCP server
   (`scripts/mythify_mcp.py`), the installer, the protocol files, and all four
   skills
 - `SHA256SUMS`, the flat checksum manifest for both
