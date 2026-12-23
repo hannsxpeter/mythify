@@ -414,7 +414,7 @@ class TrialTests(unittest.TestCase):
             "sys.stdout.buffer.write(json.dumps(out, ensure_ascii=False).encode('utf-8'))")
         def rename(d):
             for side in ("baseline", "candidate"):
-                d[side]["runs"][0]["task_id"] = "té"
+                d[side]["runs"][0]["task_id"] = "t\u00e9"
         self.decided(self.compare(self.manifest(mutate=rename), evaluator=wide), 0, "retain")
 
     def test_staged_input_changes_are_found_with_bounded_rereads(self):

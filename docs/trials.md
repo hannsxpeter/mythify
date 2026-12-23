@@ -27,9 +27,10 @@ hand-written fixture evidence.
 
 ## Manifest
 
-Paths are relative to the manifest's directory or absolute. Every artifact is
-pinned by its SHA-256. All JSON is parsed strictly: duplicate keys, `NaN`,
-unknown keys, and non-boolean flags are refused.
+Artifact paths are relative to the manifest's directory or absolute. Each
+`workspace` must be absolute. Every artifact is pinned by its SHA-256. All JSON
+is parsed strictly: duplicate keys, `NaN`, unknown keys, and non-boolean flags
+are refused.
 
 ```json
 {
@@ -73,9 +74,10 @@ unknown keys, and non-boolean flags are refused.
   replay needs a different task id, a different task hash, and a pinned
   runbook. The evaluator receives the runbook as plain text.
 - The limits are 256 KiB each for the manifest, evaluator and evaluator output,
-  64 KiB and 2000 lines for instructions, and 1 MiB for each other artifact.
-  A trial can contain up to 50 runs per side, 256 distinct files and 32 MiB
-  of staged inputs.
+  64 KiB and 2000 lines for instructions, and 1 MiB for each other artifact. A
+  trial can contain up to 50 runs per side, 256 distinct files and 32 MiB of
+  staged inputs. `forbidden_terms` holds up to 32 entries of up to 64 characters
+  each.
 
 ## The edit
 
@@ -129,15 +131,17 @@ records nothing.
 The JSON on stdout carries the decision, `reasons`, `scores`, the evaluator's
 `verification_id`, and for audit the `binding` (baseline revision, runner,
 source and staged manifest digests), `pins` (evaluator, instructions, runbook),
-`parent`, `policy` (configured forbidden terms and edit limits), replay
-task and evidence pins, and `edit` sizes. Before printing, the command writes
-the same JSON, plus `receipt_path`, atomically to
+`parent`, `policy` (configured forbidden terms and edit limits), replay task and
+evidence pins, and `edit` sizes. Before printing, the command writes the same
+JSON, plus `receipt_path`, atomically to
 `verification-artifacts/<verification_id>/trial.json` in the controller state.
-A write failure exits 1. The command saves verdicts for attempts that reach
-the evaluator, including `evaluator_failed`. The evaluator's verification
-record in `.mythify/verifications.jsonl` stays append-only, and carries the
-pre-run receipt as `trial`. Cite the record in
-learning with `mythify campaign learn TEXT --verification ID` (see
+An `evaluator_failed` result has `status` instead of `reasons` and `scores`, and
+`detail` when the output was malformed. A write failure exits 1. The command
+saves verdicts for attempts that reach the evaluator, including
+`evaluator_failed`. The evaluator's verification record in
+`.mythify/verifications.jsonl` stays append-only, and carries the pre-run
+receipt as `trial`. Cite the record in learning with
+`mythify campaign learn TEXT --verification ID` (see
 [campaigns.md](campaigns.md)).
 
 ## Trust

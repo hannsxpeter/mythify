@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The protocol, the skills and the feature guide said the test-count and
+  high-risk path rules refuse completion only on campaign plans. Imported plans
+  refuse too, and the docs now say so.
+- `docs/mcp.md` listed the commands without a typed tool but left out
+  `verify check`, `trial compare`, `review round`, `review finding` and
+  `review resolve`. It and `docs/architecture.md` also left commands out of the
+  `MYTHIFY_DISABLE_RUN` list. A test now compares these lists with the code.
+- The `mythify` skill said a run of zero tests is never recorded. The run stays
+  in the ledger and never completes a step.
+- `docs/architecture.md` said test counts are display only, omitted `doctor`
+  from the commands that need no workspace, and listed old lesson, import,
+  outcome and map fields. Its record, gate, attention and environment variable
+  sections now match the code.
+- `docs/campaigns.md` said campaigns shipped in 6.1.0. That version was never
+  tagged or published, so the first release with campaigns is 6.2.0. The two
+  changelog comparison links that used the missing tag now use its commit.
+- The start guide said Mythify makes an agent back every "done" with a command.
+  It now says what the step gate does by default.
+- Smaller corrections: which folders the installer adds skills to, when `route`
+  suggests `plan import`, what `verify gate` checks, trial manifest limits, the
+  MCP exit code table, and the scope of the vendor name lint.
+
 ## [7.4.1] - 2026-12-23
 
 ### Changed
@@ -2489,8 +2513,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
 [7.2.0]: https://github.com/hannsxpeter/mythify/compare/v7.1.0...v7.2.0
 [7.1.0]: https://github.com/hannsxpeter/mythify/compare/v7.0.0...v7.1.0
 [7.0.0]: https://github.com/hannsxpeter/mythify/compare/v6.2.0...v7.0.0
-[6.2.0]: https://github.com/hannsxpeter/mythify/compare/v6.1.0...v6.2.0
-[6.1.0]: https://github.com/hannsxpeter/mythify/compare/v6.0.0...v6.1.0
+[6.2.0]: https://github.com/hannsxpeter/mythify/compare/ecc9da4b7b3c579e4edf3db74646f46f78ef69b1...v6.2.0
+[6.1.0]: https://github.com/hannsxpeter/mythify/compare/v6.0.0...ecc9da4b7b3c579e4edf3db74646f46f78ef69b1
 [6.0.0]: https://github.com/hannsxpeter/mythify/compare/v5.8.0...v6.0.0
 [5.8.0]: https://github.com/hannsxpeter/mythify/compare/v5.7.0...v5.8.0
 [5.7.0]: https://github.com/hannsxpeter/mythify/compare/v5.6.0...v5.7.0

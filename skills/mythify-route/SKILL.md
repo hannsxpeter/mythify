@@ -49,9 +49,9 @@ described in the main skill, if enabled.
    | `failure_recovery` | Inspect the relevant failed check before continuing. |
    | `handoff` | Resume active state without assuming hidden chat context. |
 
-   When `.godplans/PLAN.mdx` or `.godaudits/AUDIT.mdx` has open tasks, the
-   next command becomes `plan import`, so the artifact's own tasks and verify
-   commands drive the work.
+   When `.godplans/PLAN.mdx` or `.godaudits/AUDIT.mdx` has open tasks, a `plan`
+   route or a request that names the artifact gets `plan import` as its next
+   command, so the artifact's own tasks and verify commands drive the work.
 4. If the route starts multi-step work, mark the chat cursor before changing
    state:
 

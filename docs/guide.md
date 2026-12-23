@@ -114,7 +114,7 @@ zero tests.
 
 A run that executes fewer tests than the highest earlier passing count of the
 same command in the retained ledger (including retained drop notes) is flagged.
-A plan started by `campaign start` refuses to complete on it. Other plans warn.
+Campaign plans and imported plans refuse to complete on it. Other plans warn.
 `--accept-test-drop REASON` on `step ID completed` or `campaign advance` records
 the current run as a partial pass on the step (`test_drop_partial`: reason,
 baseline, current count, verifier) and still refuses completion with a nonzero
@@ -125,33 +125,34 @@ verifier at or above the floor completes the step normally and keeps the note,
 but a run whose source has since moved is refused once a partial is recorded.
 Stale or risk-refused evidence records nothing and says so. A named check must
 keep the definition it had when the partial was recorded (restore it with
-`verify check NAME --set`); a completed step never gains a partial. Recovery is scoped to the held step:
-only a run stamped to that plan and step closes it, so a full run recorded for
-another plan does not. A step that stored no
-verifier adopts the judged run's verifier when the partial is recorded (`@NAME`
-for a named check, otherwise the exact command, marked `verify_command_literal`
-when the command itself looks like `@NAME`), so `plan verify ID --plan SLUG` is
+`verify check NAME --set`); a completed step never gains a partial. Recovery is
+scoped to the held step: only a run stamped to that plan and step closes it, so
+a full run recorded for another plan does not. A step that stored no verifier
+adopts the judged run's verifier when the partial is recorded (`@NAME` for a
+named check, otherwise the exact command, marked `verify_command_literal` when
+the command itself looks like `@NAME`), so `plan verify ID --plan SLUG` is
 always the retry. For a named check that uses `{files}`, pass
 `plan verify ID --plan SLUG --files PATH ...` to choose the files on a clean
 tree; a literal verifier refuses `--files` before anything runs. The note never
-names a command: a malformed or mismatched note is refused, not run. The flag cannot be
-combined with `MYTHIFY_REQUIRE_VERIFIED_STEP=0`; without the flag that opt-out
-keeps its documented meaning.
-A run that executed zero tests
-(a recorded count of 0, or recognized zero-test output with no count) never
-completes a step, with or without that reason; fix the test selection and re-run.
-The legacy opt-out skips the evidence gate on eligible steps only.
+names a command: a malformed or mismatched note is refused, not run. The flag
+cannot be combined with `MYTHIFY_REQUIRE_VERIFIED_STEP=0`; without the flag that
+opt-out keeps its documented meaning. A run that executed zero tests (a recorded
+count of 0, or recognized zero-test output with no count) never completes a
+step, with or without that reason; fix the test selection and re-run. The legacy
+opt-out skips the evidence gate on eligible steps only.
 
 ## Maps: deciding before planning
 
 When the route to the finish is not visible yet, a plan is the wrong tool. A
 **map** holds the questions to settle instead. Each ticket is a question with a
-type that decides who may answer it: `research` and `task` tickets the agent
-can close; `grilling` and `prototype` tickets, and task tickets added with
-`--mode hitl`, need `--human-input` with the person's words. When no open
-ticket and no fog remain, `map promote` hands the settled destination, its
-decisions, and its out-of-scope list to a plan.
-The design is adapted from Matt Pocock's
+type that decides who may answer it: `research` and `task` tickets the agent can
+close; `grilling` and `prototype` tickets, and task tickets added with
+`--mode hitl`, need `--human-input` with the person's words. Setting
+`MYTHIFY_REQUIRE_HUMAN_INPUT=0` waives this for map tickets: Mythify prints a
+warning and marks the decision as waived. Use it only when the person asks. When
+no open ticket and no fog remain, `map promote` hands the settled destination,
+its decisions, and its out-of-scope list to a plan. The design is adapted from
+Matt Pocock's
 [wayfinder skill](https://github.com/mattpocock/skills/blob/main/skills/engineering/wayfinder/SKILL.md).
 
 ## Outcome loops: autonomy on a leash
@@ -195,17 +196,17 @@ unless `--rethink` explains why the approach still stands.
 A step that touches high-risk paths (auth, secrets, migrations, schema, deploy
 and CI config, payments) needs a review that covers the current source and the
 person's own words (`--human-input`) before it completes. Like the test-count
-drop, this check warns by default and refuses on a campaign plan;
-`MYTHIFY_RISK_GATE=0` records a waiver on eligible steps. Previously
+drop, this check warns by default and refuses on campaign plans and imported
+plans; `MYTHIFY_RISK_GATE=0` records a waiver on eligible steps. Previously
 approved high-risk paths on reopened steps still need review and fresh approval.
 
 ## Memory and lessons
 
-`memory set KEY VALUE --category fact|decision|discovery|state` and `memory get
-QUERY` hold what cost effort to learn. `lesson add TITLE DETAIL` records
-something learned the hard way; `--global` makes it apply to every project. The
-protocol tells the agent to read both at the start of a session, so a fresh
-session starts informed instead of blank.
+`memory set KEY VALUE --category fact|decision|discovery|state` and
+`memory get QUERY` hold what cost effort to learn. `lesson add TITLE DETAIL`
+records something learned the hard way; `--global` makes it apply to every
+project. The protocol tells the agent to read memory at the start of a session
+and lessons before working in an unfamiliar area.
 
 For a scoped project lesson, add `--plan NAME --step ID --evidence RUN_ID`.
 Keep the user's wording in `--original-words`, the proposed rule in `--rule`
@@ -387,11 +388,11 @@ directories with their contents, so copy out any skill you customized
 first. Project `.mythify` folders are never touched.
 
 The installer also copies four chat skills (`mythify`, `mythify-work`,
-`mythify-route`, `mythify-verify`) into the `skills` folder of each agent
-config directory it finds in your home directory, or into `~/.agents/skills`
-when it finds none. Name the folders yourself with `--skills-root PATH`, or
-skip them with `--skip-skills`. Invoke the skills the way your host runs
-skills.
+`mythify-route`, `mythify-verify`) into the `skills` folder of `~/.agents` and
+of three agent config directories, for each that exists, or into
+`~/.agents/skills` when none does. `doctor` recognizes more hosts than that, so
+name any other folder yourself with `--skills-root PATH`, or skip the skills
+with `--skip-skills`. Invoke the skills the way your host runs skills.
 
 `mythify report --metrics` adds read-only flow numbers (runs, failures, reused
 runs, seconds saved, time to first failure and first pass, findings rounds)

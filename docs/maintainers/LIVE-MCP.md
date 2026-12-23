@@ -76,6 +76,10 @@ only the tag you supply on GitHub and npm.
 python3 docs/maintainers/live_mcp_release.py run vX.Y.Z --preflight
 ```
 
+Read each host's line: preflight exits 0 even when a host is blocked. The two
+hosts that need a billing observation stay blocked in preflight until you record
+it with `confirm-billing`.
+
 The terminal checks use existing logins and suppress environment overrides.
 If a host reports paid fallback, unavailable quota, or an unrecognized
 account or session, it stays blocked. For the terminal host whose subscription

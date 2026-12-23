@@ -214,13 +214,15 @@ and booleans stand for flags such as `json`.
 
 The escape-hatch tool `mythify` takes `{"args": [...]}`, the argument list you
 would type after `mythify`. It runs any command without a typed tool, for
-example `{"args": ["outcome", "run"]}` or `{"args": ["summary", "--json"]}`.
-It refuses `mcp`. These commands have no typed tool: `protocol check`,
-`history`, `summary`, `loop-fit`, `campaign watch`, the other `prompt` kinds, `lesson status`,
-`plan list`, `plan switch`, `plan archive`, `map list`, `map verify`,
-`map fog`, `map scope-out`, `outcome run`, `outcome results`,
-`review blast-radius`, `review prove`, `review show`, `lineage attach`,
-`lineage status`, `memory clear`, and `logs compact`.
+example `{"args": ["outcome", "run"]}` or `{"args": ["summary", "--json"]}`. It
+refuses `mcp`. These commands have no typed tool: `protocol check`, `history`,
+`summary`, `loop-fit`, `campaign watch`, `prompt handoff`, `prompt failure`,
+`prompt review`, `prompt map`, `lesson status`, `plan list`, `plan switch`,
+`plan archive`, `verify check`, `map list`, `map verify`, `map fog`,
+`map scope-out`, `outcome run`, `outcome results`, `review round`,
+`review finding`, `review resolve`, `review blast-radius`, `review prove`,
+`review show`, `trial compare`, `lineage attach`, `lineage status`,
+`memory clear`, and `logs compact`.
 
 For catch-up, call `status` with `{"brief":true,"json":true}`. On continuation,
 call `attention` with `{"json":true}`. Both read the same plan and evidence.
@@ -253,35 +255,37 @@ code:
 | Exit code | Meaning | `isError` |
 | :--- | :--- | :--- |
 | 0 | Success. | false |
-| 2 | A verification failed, `MYTHIFY_DISABLE_RUN` blocked it, or `doctor` reported errors or strict warnings. | false |
+| 2 | A verification failed, an outcome is not met, `verify_gate` found missing evidence, a scope violation or a changed import, `trial compare` rejected the candidate or its evaluator failed, `MYTHIFY_DISABLE_RUN` blocked execution, or `doctor` reported errors or strict warnings. | false |
 | 1 | Refusal or failure, for example `step` completed without a passing `verify run`, or `map_resolve` on a human-in-the-loop ticket without `human_input`. | true |
 | 64 | Usage error from the CLI's argument parser. | true |
 | 124 | The call hit `MYTHIFY_MCP_CALL_TIMEOUT` and was stopped. | true |
 
-Arguments the server rejects before running anything (an unknown key, a
-missing required key, a non-boolean value for a flag, or an escape-hatch
-`args` value that is not an array of strings) return `isError: true` with a
-`[FAIL]` line and no `exit_code`, because no command ran. Array items are
-passed as `--flag=value`, so an item that starts with `-` is never read as an
-option. A value of the wrong type for an integer,
-number, or enum argument reaches the CLI, which rejects it as a usage error:
-`isError: true` and `exit_code: 64`. An unknown tool name is a JSON-RPC error
-(`-32602`).
+Arguments the server rejects before running anything (an unknown key, a missing
+required key, a non-boolean value for a flag, or an escape-hatch `args` value
+that is not an array of strings) return `isError: true` with a `[FAIL]` line and
+no `exit_code`, because no command ran. Repeatable options such as `evidence`
+are passed as `--flag=value`, so an item that starts with `-` is never read as
+an option. The `files` argument of `plan_verify` cannot use that form, so the
+server rejects items that start with `-`. A value of the wrong type for an
+integer, number, or enum argument reaches the CLI, which rejects it as a usage
+error: `isError: true` and `exit_code: 64`. An unknown tool name is a JSON-RPC
+error (`-32602`).
 
-`MYTHIFY_DISABLE_RUN=1` in the server's environment turns off every command
-that executes a shell command: `verify run`, `plan verify`, `map verify`,
-`outcome check`, `outcome run`, and `review prove`. They
-print `[FAIL] ... is disabled`, run nothing, and exit 2.
+`MYTHIFY_DISABLE_RUN=1` in the server's environment turns off every command that
+executes a shell command: `verify run`, `verify check`, `plan verify`,
+`map verify`, `outcome check`, `outcome run`, `review prove`, and
+`trial compare`. They print `[FAIL] ... is disabled`, run nothing, and exit 2.
 
 ## Human gates still need the human
 
 MCP changes how the agent calls Mythify, not who may decide. `map_resolve` on a
 `grilling` or `prototype` ticket, or a task ticket added with mode `hitl`, is
 refused without `human_input`. The server checks only that the value is not
-empty: it records the words but cannot verify who supplied them. The value
-must be the person's actual words. An agent that writes its own approval has
-recorded nothing a reviewer can trust. Ask, wait for the answer, then pass it
-through.
+empty: it records the words but cannot verify who supplied them.
+`MYTHIFY_REQUIRE_HUMAN_INPUT=0` waives this for map tickets, with a warning and
+a mark on the decision. Use it only when the person asks. The value must be the
+person's actual words. An agent that writes its own approval has recorded
+nothing a reviewer can trust. Ask, wait for the answer, then pass it through.
 
 Keep `map_resolve` on per-call user confirmation in your host's tool
 permissions, never auto-approved, so the host puts a person in front of every

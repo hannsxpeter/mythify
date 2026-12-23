@@ -108,7 +108,7 @@ task's exact verify command.
 - Name project checks once: `verify check NAME --set COMMAND`, then
   `verify check NAME` runs it. A step's `verify_command` may be `@NAME`.
 - A passing run with fewer tests than before is flagged. Under strict context
-  (plans started by `campaign start`) `step ID completed` refuses it; otherwise
+  (campaign plans and imported plans) `step ID completed` refuses it; otherwise
   it warns. `--accept-test-drop REASON` records a partial pass on the step and
   still refuses; only a run back at the floor completes. Zero tests is always
   refused.
@@ -172,7 +172,8 @@ Evidence: `verify run COMMAND [--claim TEXT] [--reuse]`, `verify check [NAME]`, 
 Decide: `map create|ticket|claim|verify|resolve|fog|scope-out|show|list|promote`.
 Loop: `outcome start|check|run|status|results|stop`.
 Review: `review blast-radius|prove|show|round|finding|resolve`, `lineage attach|status`.
-State: `init`, `memory set|get|clear`, `lesson add|list|status`, `logs compact`, `protocol check`.
+Compare: `trial compare`.
+State: `init`, `doctor`, `memory set|get|clear`, `lesson add|list|status`, `logs compact`, `protocol check`.
 Every command takes `--help` for its full options.
 
 ## MCP

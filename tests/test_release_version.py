@@ -4,6 +4,8 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+# 6.1.0 was never tagged or published, so its links use the commit that set it.
+UNTAGGED = {"6.1.0": "ecc9da4b7b3c579e4edf3db74646f46f78ef69b1"}
 
 
 class ReleaseVersionTest(unittest.TestCase):
@@ -29,7 +31,8 @@ class ReleaseVersionTest(unittest.TestCase):
         for current, previous in zip(releases, releases[1:]):
             self.assertEqual(
                 references[current],
-                "{}/compare/v{}...v{}".format(base, previous, current),
+                "{}/compare/{}...{}".format(
+                    base, *(UNTAGGED.get(name, "v" + name) for name in (previous, current))),
             )
         self.assertEqual(
             references[releases[-1]],

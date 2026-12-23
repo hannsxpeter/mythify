@@ -30,6 +30,8 @@ three workflows worth learning. Come back here for reference material.
 | [maintainers/MAINTAINING.md](maintainers/MAINTAINING.md) | Maintainer checks and repository rules. |
 | [maintainers/RELEASE-CHECKLIST.md](maintainers/RELEASE-CHECKLIST.md) | The steps for cutting a release. |
 | [maintainers/ROADMAP.md](maintainers/ROADMAP.md) | Outcomes, non-goals, and bets. |
+| [LIVE-MCP.md](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md) | The on-demand check of a release in every supported host. |
+| [b1-study](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/b1-study/RESULTS.md) | The completion claim study and its uninformative result. |
 
 ## Assets
 

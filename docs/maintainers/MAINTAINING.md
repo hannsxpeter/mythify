@@ -71,7 +71,7 @@ CI's `Repository hygiene` job and the release workflow run it.
 | `prose` | `scripts/check_prose_quality.py` reports a finding |
 | `model-agnostic` | a file names a model or a removed model-routing identifier, or a shipped surface names a vendor or host (see below) |
 | `dependencies` | the root `package.json` declares dependencies, another dependency manifest or `node_modules` appears, JavaScript falls outside the allowed npm wrapper, or Python code in `scripts/` or `tests/` imports an external package |
-| `mcp-surface` | a `TOOL_ALLOWLIST` entry is not a parser leaf or repeats, the typed tools fail to build, or the `mythify` tool description does not list exactly the other leaves |
+| `mcp-surface` | a `TOOL_ALLOWLIST` entry is not a parser leaf or repeats, the typed tools fail to build, the `mythify` tool description does not list exactly the other leaves, a refused command has a typed tool, or the typed-tool table in `docs/mcp.md` is missing or does not list exactly the allowlisted tools |
 | `links` | a relative Markdown link, reference, or image does not resolve to a file in the tree (anchors are ignored) |
 | `source-size` | `scripts/check_runtime_source_size.py` reports a file over the nonblank line ceiling |
 
@@ -83,10 +83,13 @@ red build.
 
 ## Adding a command
 
-1. Parser. Add the subcommand where its family lives (`scripts/mythify_parser.py`,
-   or the grammar module beside its handler, such as
-   `mythify_map_parser.py`). Give it `help` and `description`, and set
-   `needs_state` (`False` for commands that never touch `.mythify`).
+1. Parser. Add the subcommand where its family lives
+   (`scripts/mythify_parser.py`, or the grammar module beside its handler, such
+   as `mythify_map_parser.py`). Give it `help` and `description`, and set
+   `needs_state`: `False` when the command needs no resolved workspace or
+   resolves state itself, `"readonly"` to require a workspace without creating
+   or repairing one, `"optional"` to run with or without one. The default
+   requires a workspace and may create the `MYTHIFY_DIR` directory.
 2. Handler. `cmd_<name>(args, state)` in the module that owns the feature
    returns 0, 1, or 2 and never 64; argparse owns usage errors. A handler that
    runs a command goes through `execute_recorded_verification`, refuses under
@@ -145,18 +148,21 @@ ordinary words. A lower-case profile name in code therefore passes the lint,
 and review has to catch it. The patterns in `scripts/lint.py` are the exact
 rule.
 
-The file names `CLAUDE.md` and `.cursorrules` and the MIT attribution URLs
-for the adapted prose rules and blast-radius workflow are allowed
-everywhere. `docs/mcp.md`, `scripts/install_user.sh` and the diagnostic
-catalog `scripts/host_paths.json` sit outside the vendor scope to describe
-host setup. Keep the catalog in sync with the host guide and limit it to
-discovery and configuration data. Model-specific features belong in the host.
-The model and routing denylists still apply to all three files. The catalog
-allows only the exact quoted host literals in `PATH_ALLOWED_TOKENS` when
-a label, executable or path overlaps a model name. In `docs/mcp.md`,
-lint permits the exact host label at the start of its setup table row,
-including the table delimiters, and the configuration paths listed in
-`PATH_ALLOWED_TOKENS`.
+The file names `CLAUDE.md` and `.cursorrules` and the MIT attribution URLs for
+the adapted prose rules and blast-radius workflow are allowed everywhere.
+`docs/mcp.md`, `scripts/install_user.sh` and the diagnostic catalog
+`scripts/host_paths.json` sit outside the vendor scope to describe host setup.
+Keep the catalog in sync with the host guide and limit it to discovery and
+configuration data. Model-specific features belong in the host. The model and
+routing denylists still apply to all three files. The catalog allows only the
+exact quoted host literals in `PATH_ALLOWED_TOKENS` when a label, executable or
+path overlaps a model name. In `docs/mcp.md`, lint permits the exact host label
+at the start of its setup table row, including the table delimiters, and the
+configuration paths listed in `PATH_ALLOWED_TOKENS`. In
+`docs/maintainers/LIVE-MCP.md`, lint permits the three quoted config keys and
+the billing command's host selector line. In
+`docs/maintainers/live_mcp_hosts.py`, it permits the account sign-in constant,
+the account endpoint, and one config field name.
 
 ## Logging drift
 
