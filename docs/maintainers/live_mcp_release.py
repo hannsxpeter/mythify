@@ -8,7 +8,6 @@ import io
 import json
 import os
 from pathlib import Path
-import plistlib
 import re
 import shutil
 import sqlite3
@@ -25,11 +24,8 @@ from live_mcp_hosts import ADAPTERS, Host, claude_plan
 
 GITHUB_RELEASES = "https://api.github.com/repos/hannsxpeter/mythify/releases"
 NPM_PACKAGE = "https://registry.npmjs.org/@hxp-tools%2fmythify"
-LOCAL = Path.home() / ".local/share/mythify-live-mcp"
-LABEL = "dev.hxp-tools.mythify-live-mcp"
 TAG = re.compile(r"v[0-9]+\.[0-9]+\.[0-9]+")
 HUMAN_BILLING = {"claude", "t3"}
-FILES = ("live_mcp.py", "live_mcp_hosts.py", "live_mcp_release.py")
 CHECK_ERRORS = (EvidenceError, OSError, ValueError, KeyError, TypeError, IndexError,
                 AttributeError, subprocess.SubprocessError, sqlite3.Error)
 
@@ -44,7 +40,7 @@ def save(path, data):
 
 def public_json(url):
     try:
-        with urlopen(Request(url, headers={"User-Agent": LABEL}), timeout=10) as response:
+        with urlopen(Request(url, headers={"User-Agent": "mythify-live-mcp"}), timeout=10) as response:
             return json.load(response)
     except HTTPError as exc:
         if exc.code == 404:
@@ -52,18 +48,21 @@ def public_json(url):
         raise
 
 
-def release_tag(tag=None):
-    url = GITHUB_RELEASES + ("/tags/" + tag if tag else "/latest")
-    release = public_json(url)
-    actual = release.get("tag_name", "")
-    if (not TAG.fullmatch(actual) or (tag is not None and tag != actual)
-            or release.get("draft") is not False or release.get("prerelease") is not False
+def published_release(tag):
+    release = public_json(GITHUB_RELEASES + "/tags/" + tag)
+    if (release.get("tag_name") != tag or release.get("draft") is not False
+            or release.get("prerelease") is not False
             or not release.get("published_at")):
-        return None
-    package = public_json(NPM_PACKAGE + "/" + actual[1:])
-    if package.get("name") == "@hxp-tools/mythify" and package.get("version") == actual[1:]:
-        return actual
-    return None
+        return False
+    package = public_json(NPM_PACKAGE + "/" + tag[1:])
+    return package.get("name") == "@hxp-tools/mythify" and package.get("version") == tag[1:]
+
+
+def default_config():
+    config_home = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    path = config_home / "mythify/live-mcp.json"
+    previous = Path.home() / ".local/share/mythify-live-mcp/config.json"
+    return previous if not path.is_file() and previous.is_file() else path
 
 
 def engine_key(entry):
@@ -119,19 +118,15 @@ def confirm(project, config, tag, key, source, directory):
     print(f"[OK] Billing observation recorded for {key} for twenty minutes")
 
 
-def execute(project, config, tag, dry_run=False, scheduled=False, directory=None):
+def execute(project, config, tag, dry_run=False, directory=None):
     directory = directory or run_dir(project, tag)
-    if scheduled and (directory / "results.json").is_file():
-        cached = read_json(directory / "results.json")
-        if cached.get("version") == tag[1:] and cached.get("passed") is True:
-            return 0
     directory.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (directory.parent / (directory.name + ".lock")).open("a", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             print("[WAIT] Another process owns this release check")
-            return 0
+            return 1
         return execute_locked(project, config, tag, directory, dry_run)
 
 
@@ -205,47 +200,12 @@ def execute_locked(project, config, tag, directory, dry_run):
     return code
 
 
-def install_scheduler(project, config, local=LOCAL):
-    need(sys.platform == "darwin", "automatic installation requires macOS")
-    launch = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
-    need(not launch.exists(), f"{launch} already exists. Unload and move it before reinstalling")
-    local.mkdir(mode=0o700, parents=True, exist_ok=True)
-    script_dir = Path(__file__).resolve().parent
-    for filename in FILES:
-        source = script_dir / filename
-        if source != local / filename:
-            stage = local / (filename + ".new")
-            shutil.copyfile(source, stage)
-            stage.replace(local / filename)
-    config_path = local / "config.json"
-    if config != config_path:
-        save(config_path, read_json(config))
-    launch.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    paths = os.environ.get("PATH", os.defpath).split(os.pathsep)
-    job = {
-        "Label": LABEL, "ProgramArguments": [sys.executable, str(local / FILES[-1]), "poll", "--project",
-                                            str(project), "--config", str(config_path)],
-        "EnvironmentVariables": {"PATH": os.pathsep.join(p for p in paths if Path(p).is_absolute())},
-        "StartInterval": 900, "RunAtLoad": True, "ProcessType": "Background",
-        "StandardOutPath": str(local / "watch.log"), "StandardErrorPath": str(local / "watch.log"),
-    }
-    with launch.open("xb") as stream:
-        plistlib.dump(job, stream)
-    domain = f"gui/{os.getuid()}"
-    try:
-        subprocess.run(["/bin/launchctl", "bootstrap", domain, str(launch)], check=True, timeout=20)
-    except subprocess.CalledProcessError:
-        launch.unlink()
-        raise
-    print(f"[OK] Enabled {LABEL} in {domain}. See {local / 'watch.log'}")
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("run", "poll", "confirm-billing", "install-scheduler"))
-    parser.add_argument("tag", nargs="?")
+    parser.add_argument("action", choices=("run", "confirm-billing"))
+    parser.add_argument("tag")
     parser.add_argument("--project", type=Path, default=live_mcp.ROOT)
-    parser.add_argument("--config", type=Path, default=LOCAL / "config.json")
+    parser.add_argument("--config", type=Path, help="private host settings file")
     parser.add_argument("--host", choices=sorted(HUMAN_BILLING))
     parser.add_argument("--paid-disabled", action="store_true", help="confirm paid fallback is disabled for this run")
     parser.add_argument("--source", help="local reference for the observed account settings")
@@ -253,35 +213,18 @@ def main(argv=None):
     parser.add_argument("--run-dir", type=Path, help="use a separate release evidence directory")
     args = parser.parse_args(argv)
     try:
+        need(TAG.fullmatch(args.tag), "expected a tag in the form vX.Y.Z")
         project = args.project.resolve()
         live_mcp.ROOT = project
-        config_path = args.config.expanduser().resolve()
-        config = read_json(config_path)
-        if args.tag and not TAG.fullmatch(args.tag):
-            raise EvidenceError("expected a tag in the form vX.Y.Z")
-        if args.action == "install-scheduler":
-            install_scheduler(project, config_path)
-            return 0
+        config = read_json((args.config or default_config()).expanduser().resolve())
         if args.action == "confirm-billing":
-            need(args.tag and args.host and args.paid_disabled and args.source,
-                 "confirm-billing requires a tag, --host, --paid-disabled and --source")
+            need(args.host and args.paid_disabled and args.source,
+                 "confirm-billing requires --host, --paid-disabled and --source")
             confirm(project, config, args.tag, args.host, args.source,
                     args.run_dir or run_dir(project, args.tag))
             return 0
-        if args.action == "run":
-            need(args.tag, "run requires a release tag")
-        tag = release_tag(args.tag)
-        if tag is None:
-            print("[WAIT] Waiting for publication on GitHub and npm")
-            return int(args.action == "run")
-        if args.action == "poll":
-            current = subprocess.check_output(["mythify", "--version"], cwd=project, text=True, timeout=15)
-            if current.strip() != "Mythify " + tag:
-                print(f"[WAIT] Waiting for the verified local installation of {tag}")
-                return 0
-        code = execute(project, config, tag, args.preflight, scheduled=args.action == "poll",
-                       directory=args.run_dir)
-        return code if args.action == "run" else 0
+        need(published_release(args.tag), f"{args.tag} must be published on GitHub and npm")
+        return execute(project, config, args.tag, dry_run=args.preflight, directory=args.run_dir)
     except CHECK_ERRORS as exc:
         reason = str(exc) if isinstance(exc, EvidenceError) else type(exc).__name__
         print(f"[FAIL] {reason}", file=sys.stderr)
