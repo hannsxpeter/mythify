@@ -211,8 +211,26 @@ For a scoped project lesson, add `--plan NAME --step ID --evidence RUN_ID`.
 Keep the user's wording in `--original-words`, the proposed rule in `--rule`
 and when it applies in `--applicability`. Review the proposal with
 `lesson list --json`. Use `lesson status ID accepted` to include it in
-relevant incremental prompts. Acceptance requires matching passing evidence.
+relevant `next`, `handoff`, `failure` and campaign prompts. A scoped lesson
+appears when the current step uses the check that proved it. Decision map
+and review prompts carry no lessons.
+Acceptance requires matching passing evidence.
 Use `disabled` or `superseded` to withdraw a lesson.
+
+To carry a lesson into later plans, leave out `--plan` and `--step` and say
+when it applies.
+
+```bash
+mythify lesson add "Empty input" "Splitting an empty string gives one field" \
+  --rule "Guard empty input before splitting" \
+  --applicability "Any parser step" --evidence RUN_ID --status accepted
+```
+
+Prompts list up to five lessons proven by the current step's own verifier,
+then up to five project-wide ones, newest first. Mythify does not judge
+whether `--applicability` fits the task. The agent does. A lesson drops out
+if its evidence is missing or changed, if the named check behind it is
+redefined, or if the imported task behind it changes. Global lessons carry no evidence, so read those with `lesson list`.
 
 When correcting a failure, add `--failed-check RUN_ID --intervention TEXT`
 to `reflect`. `report --metrics --plan NAME` links the failure to subsequent

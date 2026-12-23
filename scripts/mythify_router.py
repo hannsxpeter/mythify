@@ -19,6 +19,7 @@ from mythify_path_risk import apply_diff_risk, diff_risk
 from mythify_step_gate import SCOPED_RECORD_KEYS
 from mythify_checks import add_checks_line
 from mythify_campaigns import build_campaign_prompt, campaign_metadata, load_campaign
+from mythify_learning import add_lesson_lines
 from mythify_godfiles import godaudits_summary, godplans_summary
 from mythify_loopfit import assess_loop_fit, loopfit_project_context, project_has_runnable_check
 from mythify_maps import (
@@ -341,11 +342,12 @@ def add_prose_quality_instruction(payload):
     return payload
 
 
-def build_prompt_packet(kind, state, name=None, goal="", verify_command="", *, attention=None):
+def build_prompt_packet(kind, state, name=None, goal="", verify_command="", *, attention=None, lessons=True):
+    """Build one packet. LESSONS=False leaves them to a caller that tracks delivery."""
     if attention is None and kind in ("next", "handoff", "failure"):
         attention = build_attention(state, name)
     if kind == "campaign":
-        return add_prose_quality_instruction(build_campaign_prompt(state, name, attention))
+        return add_prose_quality_instruction(build_campaign_prompt(state, name, attention, lessons=lessons))
     if kind == "next":
         selected = select_next_prompt_packet_kind(state, attention, name)
         payload = build_prompt_packet(
@@ -355,6 +357,7 @@ def build_prompt_packet(kind, state, name=None, goal="", verify_command="", *, a
             goal=goal,
             verify_command=verify_command,
             attention=attention,
+            lessons=lessons,
         )
         if payload.get("error"):
             return payload
@@ -368,12 +371,14 @@ def build_prompt_packet(kind, state, name=None, goal="", verify_command="", *, a
         )
         return add_checks_line(payload, state)
     if kind == "failure":
-        return add_prose_quality_instruction(
+        payload = add_prose_quality_instruction(
             build_failure_prompt_packet(state, verify_command=verify_command, attention=attention))
+        return add_lesson_lines(payload, state, attention) if lessons else payload
     if kind == "handoff":
-        return add_checks_line(add_prose_quality_instruction(
+        payload = add_checks_line(add_prose_quality_instruction(
             build_handoff_prompt_packet(state, goal=goal, verify_command=verify_command,
                                         attention=attention, name=name)), state)
+        return add_lesson_lines(payload, state, attention) if lessons else payload
     if kind == "review":
         return add_prose_quality_instruction(build_review_prompt_packet(state, goal=goal, verify_command=verify_command))
     if kind == "map":

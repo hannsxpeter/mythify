@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Accepted project-wide lessons that say when they apply now reach the
+  `next`, `handoff`, `failure` and campaign prompts of later plans, even when
+  the plan uses a different check. Before, a lesson appeared only in
+  incremental prompts for a step with the same check. JSON packets list them
+  under `lessons`.
+
 ## [7.3.8] - 2026-12-19
 
 ### Fixed

@@ -804,7 +804,10 @@ plan, step ID, status and pinned evidence references. Older records are
 read as proposals. Acceptance requires a matching passing executed record.
 Reflections may identify a failed check by ID and revision, and record an
 intervention. Metrics join matching runs in ledger order and check saved
-artifacts. A later passing run describes sequence only. The existing
+artifacts. `prompt_lessons` selects what a prompt carries: lessons proven by
+the current step's verifier, then accepted project-wide lessons that state
+when they apply. Each group holds at most five, and the evidence is checked
+again on every read. A later passing run describes sequence only. The existing
 [trial evaluator](trials.md) judges proposed changes to instructions.
 
 ### 2026-12-18: exercise both MCP handshake paths in doctor
