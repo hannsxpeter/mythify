@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The protocol and the `mythify` skill now say Mythify changes how you work,
+  instead of how reliably you work. A preregistered study was uninformative on
+  whether it reduces unverified completion claims.
+
 ### Removed
 
 - Removed scheduled release verification. Maintainers start the seven-host

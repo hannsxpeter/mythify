@@ -1,7 +1,7 @@
 # The Mythify Protocol
 
-You are working under the Mythify Protocol. It changes how reliably you work,
-not what you can do: executed checks replace self-report, written plans replace
+You are working under the Mythify Protocol. It changes how you work, not what
+you can do: executed checks replace self-report, written plans replace
 improvisation, and state on disk replaces context-window memory. It works the
 same with any model and any host. Run commands as `mythify COMMAND` when
 Mythify is installed, or `python3 scripts/mythify.py COMMAND` from the project
