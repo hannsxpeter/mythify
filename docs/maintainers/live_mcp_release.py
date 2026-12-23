@@ -126,7 +126,7 @@ def execute(project, config, tag, dry_run=False, directory=None):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             print("[WAIT] Another process owns this release check")
-            return 0
+            return 1
         return execute_locked(project, config, tag, directory, dry_run)
 
 

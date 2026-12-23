@@ -22,9 +22,10 @@ fi
 ```
 
 After the job unloads, remove
-`~/Library/LaunchAgents/dev.hxp-tools.mythify-live-mcp.plist` and the copied
-`live_mcp.py`, `live_mcp_hosts.py`, and `live_mcp_release.py` files in
-`~/.local/share/mythify-live-mcp/`. Keep `config.json` for on-demand checks.
+`~/Library/LaunchAgents/dev.hxp-tools.mythify-live-mcp.plist`. In
+`~/.local/share/mythify-live-mcp/`, remove `watch.log` and the copied
+`live_mcp.py`, `live_mcp_hosts.py`, and `live_mcp_release.py` files. Keep
+`config.json` for on-demand checks.
 
 ## Prepare the machine
 

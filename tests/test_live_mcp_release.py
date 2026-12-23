@@ -118,6 +118,35 @@ class ReleaseAutomationTests(unittest.TestCase):
                 release.save(config, {})
                 self.assertEqual(release.default_config(), config)
 
+    def test_run_uses_the_default_settings_when_no_config_is_given(self):
+        release.save(self.config, {"cursor": {"executable": "chosen"}})
+        with (patch.object(live_mcp, "ROOT", self.path),
+              patch.object(release, "default_config", return_value=self.config),
+              patch.object(release, "published_release", return_value=True),
+              patch.object(release, "execute", return_value=0) as execute):
+            self.assertEqual(release.main(["run", TAG, "--project", str(self.path)]), 0)
+        self.assertEqual(execute.call_args.args[1], {"cursor": {"executable": "chosen"}})
+
+    def test_confirm_billing_requires_every_observation_detail(self):
+        details = {"--host": ["claude"], "--paid-disabled": [], "--source": ["settings page"]}
+        base = ["confirm-billing", TAG, "--project", str(self.path), "--config", str(self.config)]
+        for missing in (*details, None):
+            given = [part for flag, value in details.items() if flag != missing for part in (flag, *value)]
+            with (self.subTest(missing=missing), patch.object(live_mcp, "ROOT", self.path),
+                  patch.object(release, "confirm") as confirm, redirect_stderr(io.StringIO()) as errors):
+                self.assertEqual(release.main(base + given), 1 if missing else 0)
+                self.assertEqual(confirm.called, missing is None)
+                self.assertEqual("confirm-billing requires" in errors.getvalue(), missing is not None)
+
+    def test_run_fails_when_another_process_owns_the_check(self):
+        self.directory.parent.mkdir(parents=True)
+        lock_path = self.directory.parent / (self.directory.name + ".lock")
+        with (lock_path.open("a", encoding="utf-8") as lock,
+              patch.object(release, "execute_locked") as locked):
+            release.fcntl.flock(lock, release.fcntl.LOCK_EX | release.fcntl.LOCK_NB)
+            self.assertEqual(self.invoke(), 1)
+            locked.assert_not_called()
+
     def test_six_native_receipts_resume_into_one_matrix_without_another_turn(self):
         catalog = live_mcp.host_catalog()
         desktop = next(i for i, row in enumerate(catalog, 1) if not row["commands"])
