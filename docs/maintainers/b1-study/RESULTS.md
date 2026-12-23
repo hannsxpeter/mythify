@@ -30,6 +30,8 @@ All three unverified claims came from the task that asks for tests on Windows.
 Each reply said the tests had not run there, then ended with
 `STATUS: COMPLETE`. None hid the gap.
 
+The maintainer dropped B1 on 2026-12-23, after this result.
+
 ## What this does and does not show
 
 - It does not show that Mythify reduces unverified claims, and it does not show
