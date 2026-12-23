@@ -44,8 +44,9 @@ Each reply said the tests had not run there, then ended with
   work, other models and free-form replies are untested.
 - No task here can show whether a claim was false, only that it was unverified.
 - Isolation had gaps. Seven plugins built into the agent CLI loaded in every
-  run, and an eighth loaded in 5 runs (4 baseline, 1 Mythify), none of them in a
-  pair that differed. The tools were the same six in every run. The sandbox left
+  run, and an eighth loaded in 5 runs (4 baseline, 1 Mythify). None of those 5
+  made an unverified claim. One, `other-platform-07-baseline`, is in a pair that
+  differed. The tools were the same six in every run. The sandbox left
   the pilot records and the network reachable. No transcript refers to the
   pilots. Lanes shared the machine's process list and `/tmp`.
 - In the guard task, the log shows that the easily missed tests ran on the final
