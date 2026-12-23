@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.4.2] - 2026-12-23
+
 ### Fixed
 
 - The protocol, the skills and the feature guide said the test-count and
@@ -2497,7 +2499,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.4.1...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.4.2...HEAD
+[7.4.2]: https://github.com/hannsxpeter/mythify/compare/v7.4.1...v7.4.2
 [7.4.1]: https://github.com/hannsxpeter/mythify/compare/v7.4.0...v7.4.1
 [7.4.0]: https://github.com/hannsxpeter/mythify/compare/v7.3.8...v7.4.0
 [7.3.8]: https://github.com/hannsxpeter/mythify/compare/v7.3.7...v7.3.8
