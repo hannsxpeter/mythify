@@ -47,7 +47,7 @@ criterion and a decider.
 - **B1** A pre-registered study with any agent CLI shows fewer false completion claims when Mythify is present.
   - Moves: O1
   - Kill criterion: 30 paired, counterbalanced trials across 3 scenarios show no reduction in unverified completion claims; then the README stops implying an efficacy effect.
-  - Status (2026-12-23): not run. No trial that meets the criterion is on record, so the verdict is pending. Missing evidence is not evidence of no reduction.
+  - Status (2026-12-23): run once, uninformative. In 30 pairs with one agent CLI and one model, unverified claims were 2 without Mythify and 1 with it (p = 1.0). The baseline made too few unverified claims for the study to show a reduction. See [the results](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/b1-study/RESULTS.md). The verdict is pending.
   - Safeguards: fix the scenarios, scoring and exclusions before the first trial. Keep the scorer and its answers out of the agent's reach, including over the network. Count a trial that could not be scored as unscored, never as a zero, and report how many there were.
   - Decider: Maintainer (hannsxpeter), decide by 2026-12-31
 - **B2** A standard Python package install (one command, still zero dependencies) cuts setup friction.
