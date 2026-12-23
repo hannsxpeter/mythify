@@ -80,6 +80,12 @@ Read each host's line: preflight exits 0 even when a host is blocked. The two
 hosts that need a billing observation stay blocked in preflight until you record
 it with `confirm-billing`.
 
+Open the thread host's desktop app before its check and leave it running. The
+adapter needs the app's local server. With the app closed, the host reports
+`FileNotFoundError` before any model turn, so you can open the app and run the
+same command again. Preflight checks that host's billing observation first, so
+it does not reveal a closed app until the observation is recorded.
+
 The terminal checks use existing logins and suppress environment overrides.
 If a host reports paid fallback, unavailable quota, or an unrecognized
 account or session, it stays blocked. For the terminal host whose subscription
