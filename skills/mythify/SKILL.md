@@ -8,7 +8,7 @@ skill name as the task.
 
 # Mythify
 
-Mythify changes how reliably you work, not what you can do. Executed checks
+Mythify changes how you work, not what you can do. Executed checks
 replace self-report, written plans replace improvisation, and `.mythify/`
 on disk replaces context-window memory. It works the same with any model and
 any host.

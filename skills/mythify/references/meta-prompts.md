@@ -3,8 +3,7 @@
 Seven constraints make up the Mythify behavioral core. Each is written as an
 injectable block: paste it into a subagent's instructions, a system prompt,
 or your own working notes when the behavior needs reinforcing. Together they
-are the difference between a model that can do the work and an agent that
-reliably does it.
+describe how an agent works under Mythify.
 
 ## 1. Act over ask
 

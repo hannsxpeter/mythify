@@ -7,11 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [7.4.1] - 2026-12-23
+
+### Changed
+
+- The protocol and the `mythify` skill now say Mythify changes how you work,
+  instead of how reliably you work. A preregistered study was uninformative on
+  whether it reduces unverified completion claims.
+
 ### Removed
 
 - Removed scheduled release verification. Maintainers start the seven-host
   live MCP check on demand with their existing plans. If you installed the
   macOS job, [remove the old job](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md#remove-a-previously-installed-macos-job).
+
+### Fixed
+
+- The maintainers' live MCP check now fails when another process already owns
+  it. Before, the blocked run exited 0 without checking anything.
 
 ## [7.4.0] - 2026-12-23
 
@@ -2460,7 +2473,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.4.0...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.4.1...HEAD
+[7.4.1]: https://github.com/hannsxpeter/mythify/compare/v7.4.0...v7.4.1
 [7.4.0]: https://github.com/hannsxpeter/mythify/compare/v7.3.8...v7.4.0
 [7.3.8]: https://github.com/hannsxpeter/mythify/compare/v7.3.7...v7.3.8
 [7.3.7]: https://github.com/hannsxpeter/mythify/compare/v7.3.6...v7.3.7

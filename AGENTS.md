@@ -1,10 +1,10 @@
 <!-- Generated from protocol/PROTOCOL.md by scripts/build_variants.py. Edit the source, then rebuild. -->
-<!-- Mythify protocol-sha256: b245f880cba8958ab6c1fb4ef26bd7da464c497eff6151715d4906c94f6282c6 -->
+<!-- Mythify protocol-sha256: 1332cffefeec930b7a1c9c249c8a0e43b18c6472f30c04f703631ebfc8f4708c -->
 
 # The Mythify Protocol
 
-You are working under the Mythify Protocol. It changes how reliably you work,
-not what you can do: executed checks replace self-report, written plans replace
+You are working under the Mythify Protocol. It changes how you work, not what
+you can do: executed checks replace self-report, written plans replace
 improvisation, and state on disk replaces context-window memory. It works the
 same with any model and any host. Run commands as `mythify COMMAND` when
 Mythify is installed, or `python3 scripts/mythify.py COMMAND` from the project
