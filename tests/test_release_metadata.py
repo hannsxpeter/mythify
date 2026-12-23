@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "7.3.8"
+VERSION = "7.4.0"
 
 
 class ReleaseMetadataTests(unittest.TestCase):
@@ -15,7 +15,7 @@ class ReleaseMetadataTests(unittest.TestCase):
     def test_runtime_versions_and_release_target_agree(self):
         cli = re.search(r'^VERSION = "([^"]+)"$', self.text("scripts/mythify.py"), re.MULTILINE)
         self.assertEqual(cli.group(1), VERSION)
-        self.assertIn("## [{0}] - 2026-12-19".format(VERSION), self.text("CHANGELOG.md"))
+        self.assertIn("## [{0}] - 2026-12-23".format(VERSION), self.text("CHANGELOG.md"))
 
     def test_roadmap_is_a_static_file_of_outcomes_non_goals_and_bets(self):
         # Exact-case listing: a case-insensitive filesystem would let a stale
@@ -24,8 +24,11 @@ class ReleaseMetadataTests(unittest.TestCase):
         self.assertIn("ROADMAP.md", names)
         self.assertNotIn("roadmap.md", names)
         roadmap = self.text("docs/maintainers/ROADMAP.md")
-        for item in ("O1", "O2", "O3", "O4", "O5", "N1", "N2", "N3", "N4", "B1", "B2"):
+        for item in ("O1", "O2", "O3", "O4", "O5", "N1", "N2", "N3", "N4", "B2"):
             self.assertIn("- **{0}** ".format(item), roadmap)
+        active, dropped = roadmap.split("\n## Dropped bets\n")
+        self.assertNotIn("- **B1** ", active)
+        self.assertIn("- **B1** ", dropped)
         self.assertNotIn("- **B3** ", roadmap)
         self.assertNotIn("product show", roadmap)
 

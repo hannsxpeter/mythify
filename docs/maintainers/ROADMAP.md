@@ -44,11 +44,14 @@ criterion and a decider.
 
 ## Bets
 
-- **B1** A pre-registered study with any agent CLI shows fewer false completion claims when Mythify is present.
-  - Moves: O1
-  - Kill criterion: 30 paired, counterbalanced trials across 3 scenarios show no reduction in unverified completion claims; then the README stops implying an efficacy effect.
-  - Decider: Maintainer (hannsxpeter), decide by 2026-12-31
 - **B2** A standard Python package install (one command, still zero dependencies) cuts setup friction.
   - Moves: O4
   - Kill criterion: packaging needs any third-party runtime dependency, or the quickstart test cannot pass from the package.
   - Decider: Maintainer (hannsxpeter), decide by 2027-03-31
+
+## Dropped bets
+
+- **B1** A pre-registered study with any agent CLI shows fewer false completion claims when Mythify is present.
+  - Dropped: 2026-12-23, by the maintainer (hannsxpeter).
+  - Result: uninformative. In 30 pairs with one agent CLI and one model, unverified claims were 2 without Mythify and 1 with it (p = 1.0). The study neither shows a reduction nor rules one out. See [the results](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/b1-study/RESULTS.md).
+  - Consequence: Mythify makes no claim that it reduces false completion claims. O1 stands, because it is about what the tool refuses, not how agents behave.

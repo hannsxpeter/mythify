@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sys
 import uuid
 from pathlib import Path
@@ -13,6 +14,7 @@ from mythify_io import jsonl_file_lock, read_json, write_json_atomic
 WORKSPACE_DIR_NAME = ".mythify"
 MEMORY_CATEGORIES = ("fact", "decision", "discovery", "state")
 MEMORY_DEFAULT_CATEGORY = "fact"
+LESSON_ID = re.compile(r"[A-Za-z0-9_.-]{1,80}")
 LESSON_STATUSES = ("proposed", "accepted", "disabled", "superseded")
 MEMORY_CLEAR_CLI_REFUSAL = (
     "[FAIL] Refusing to clear memory: pass KEY to remove a single entry, or "
@@ -117,7 +119,7 @@ def _lesson_files(directory, scope_label):
             continue
         if not isinstance(record, dict) or record.get("title") is None:
             continue
-        if not isinstance(record.get("id"), str):
+        if not isinstance(record.get("id"), str) or not LESSON_ID.fullmatch(record["id"]):
             identifier = "{0}/{1}".format(scope_label, path.name)
             record["id"] = "l-" + hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:32]
         if record.get("status") not in LESSON_STATUSES:

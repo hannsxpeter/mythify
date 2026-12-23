@@ -69,6 +69,10 @@ a wrong global lesson pollutes every future project.
 `lesson list` defaults to scope `all` and labels each lesson `(project)` or
 `(global)`. Use `--tag` to filter when the store grows.
 
+An accepted project lesson with `--applicability` and passing `--evidence`,
+and no `--plan`, appears in the prompts of later plans. Judge whether each
+listed lesson fits the task before you follow it.
+
 ## Lessons from reflection
 
 A `lesson` passed to the `reflect` command is automatically recorded as a

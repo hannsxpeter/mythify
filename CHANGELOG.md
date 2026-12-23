@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   live MCP check on demand with their existing plans. If you installed the
   macOS job, [remove the old job](https://github.com/hannsxpeter/mythify/blob/main/docs/maintainers/LIVE-MCP.md#remove-a-previously-installed-macos-job).
 
+## [7.4.0] - 2026-12-23
+
+### Added
+
+- Accepted project-wide lessons that say when they apply now reach the
+  `next`, `handoff`, `failure` and campaign prompts of later plans, even when
+  the plan uses a different check. Before, a lesson appeared only in
+  incremental prompts for a step with the same check. JSON packets list them
+  under `lessons`.
+
 ## [7.3.8] - 2026-12-19
 
 ### Fixed
@@ -2450,7 +2460,8 @@ ground-up rebuild around the contracts in `docs/design.md`.
   orchestrator, and prebuilt `.skill` archives). The source research report is
   preserved verbatim at `docs/research-report.md`.
 
-[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.3.8...HEAD
+[Unreleased]: https://github.com/hannsxpeter/mythify/compare/v7.4.0...HEAD
+[7.4.0]: https://github.com/hannsxpeter/mythify/compare/v7.3.8...v7.4.0
 [7.3.8]: https://github.com/hannsxpeter/mythify/compare/v7.3.7...v7.3.8
 [7.3.7]: https://github.com/hannsxpeter/mythify/compare/v7.3.6...v7.3.7
 [7.3.6]: https://github.com/hannsxpeter/mythify/compare/v7.3.5...v7.3.6
